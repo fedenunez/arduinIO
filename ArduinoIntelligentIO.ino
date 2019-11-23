@@ -15,6 +15,7 @@
 
  
 #include <AceButton.h>
+#include <EEPROM.h>
 
 using namespace ace_button;
 
@@ -116,7 +117,7 @@ class SystemHandler {
     uint8_t nof_devices = 0;
     StreamClientSession* streamsList[MAX_NOF_STREAMS];
     uint8_t nof_streams = 0;
-    static SystemHandler* SystemHandler::instance;
+    static SystemHandler* instance;
 };
 
 static SystemHandler* SystemHandler::instance = 0;
@@ -428,17 +429,27 @@ class Output: public Device {
     String getState();
   private:
     uint8_t pin;
+    // A constant number that will be used to save OUTPUT ON state in eeprom
+    const uint8_t EEPROM_STATE_ON = 201; 
 };
 
 Output::Output(String address, uint8_t pin):Device(address) {
   pinMode(pin, OUTPUT);
   this->pin = pin;
+  if (EEPROM.read((int)pin) == EEPROM_STATE_ON) {
+    digitalWrite(pin,1);
+  } else {
+    digitalWrite(pin,0);
+  }
 }
 
 void Output::processTelegram(StreamClientSession *session, String tlg, String payload) {
   if (payload.length() > 0) {
     char cmdAscii[1] = {payload.charAt(0)};
     uint8_t cmd = atoi(cmdAscii);
+    // save state
+    EEPROM.update(pin, (cmd?EEPROM_STATE_ON:0));
+    // set the state
     digitalWrite(pin,cmd);
     // tell the handler that we changed to the ne state;
     SystemHandler::getInstance()->reportEvent(this, String(cmdAscii) );
@@ -524,8 +535,8 @@ void setup() {
 
   //delay(1000); // some microcontrollers reboot twice
   //Serial.begin(115200);
-  //Serial.begin(9600);
-  Serial.begin(38400);
+  Serial.begin(9600);
+  //Serial.begin(38400);
 
 
   while (! Serial); // Wait until Serial is ready - Leonardo/Micro
@@ -543,8 +554,8 @@ void setup() {
   // the hardware SS pin, 53, is not us
   
   LOG(F("setup(): asign buttons")); 
-  // uint8_t BUTTONS_PINS[NUM_BUTTONS] = {22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 20, 21 };
-  for (uint8_t i = 22; i <= 48; i=i+2) {
+  // uint8_t BUTTONS_PINS[NUM_BUTTONS] = {22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52 };
+  for (uint8_t i = 22; i <= 52; i=i+2) {
     sh->addDevice( new Button(getPaddedPin(i), i) );
   }
 
