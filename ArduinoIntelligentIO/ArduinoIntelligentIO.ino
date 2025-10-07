@@ -8,7 +8,7 @@
 
 #ifdef DEBUG
 #define LOG(msg) \
-  do { if (DEBUG) { Serial.println("L:" + String(__func__) +":"+ String(__LINE__) + ": "+ msg); delay(100);} } while (0)
+  do { if (DEBUG) { Serial.println("L:" + String(__func__) +":"+ String(__LINE__) + ": "+ msg); Serial.flush();} } while (0)
 #else
 #define LOG(msg) {};
 #endif
@@ -111,7 +111,7 @@ class SystemHandler {
     void writeOnAllSessions( String telegram );
     void processTelegram(StreamClientSession *stream, String telegram);
     void processClientRequest(String msg);
-#define MAX_NOF_DEVICES  32
+#define MAX_NOF_DEVICES  42
 #define MAX_NOF_STREAMS  2
     Device* devicesList[MAX_NOF_DEVICES];
     uint8_t nof_devices = 0;
@@ -131,10 +131,10 @@ static SystemHandler* SystemHandler::getInstance() {
 }
 
 void SystemHandler::addDevice(Device* d) {
-  if (nof_devices + 1 == MAX_NOF_DEVICES) {
+  if (nof_devices >= MAX_NOF_DEVICES) {
     writeOnAllSessions("E:Refusing to add more devices, maximum number of devices reached! Increase MAX_NOF_DEVICES!");
   } else {
-    LOG("Addingdevice: " + (long int) d + " idx: " + nof_devices + " address: " + d->getAddress() + " type:" + d->getType());
+    LOG("Adding device at idx: " + String(nof_devices) + " address: " + d->getAddress() + " type:" + d->getType());
     devicesList[nof_devices++] = d;
   }
 }
@@ -161,10 +161,10 @@ void SystemHandler::removeDevice(Device *d) {
 }
 
 void SystemHandler::addStream(StreamClientSession *s) {
-  if (nof_streams + 1 == MAX_NOF_STREAMS) {
+  if (nof_streams >= MAX_NOF_STREAMS) {
     writeOnAllSessions("E:Refusing to add more streams, maximum reached! Increase MAX_NOF_STREAMS!");
   } else {
-    streamsList[nof_streams++] = s; 
+    streamsList[nof_streams++] = s;
   }
 }
 
@@ -208,7 +208,7 @@ void SystemHandler::process() {
 
     StreamClientSession* currentStream = streamsList[i];
     String tlg = currentStream->readTelegram();
-    if (tlg && tlg.length() > 0) {
+    if (tlg.length() > 0) {
       Serial.println("L:R");
       processTelegram(currentStream, tlg);
     }
@@ -284,7 +284,10 @@ void SystemHandler::processTelegram(StreamClientSession * session, String tlg ) 
         } else {
           session->writeTelegram(String("E:DEVICE_NOT_FOUND:") + tlg);
         }
+      } else {
+        session->writeTelegram(String("E:INVALID_ADDRESS:") + tlg);
       }
+      break;
 
     case('?'):
       // status query it could be for a device or for the whole system:
@@ -319,7 +322,7 @@ void SystemHandler::processTelegram(StreamClientSession * session, String tlg ) 
       }
       break;
     default:
-      session->writeTelegram(String("E:INVAILD_TELEGRAM:") + tlg);
+      session->writeTelegram(String("E:INVALID_TELEGRAM:") + tlg);
   }
 }
 
@@ -397,7 +400,7 @@ Button::Button(String address, uint8_t pin) : Device(address)   {
 }
 
 Button::~Button() {
-  free(buttonConfig);
+  // Don't free buttonConfig - it's a static system singleton from getSystemButtonConfig()
 }
 
 void Button::check() {
@@ -445,18 +448,21 @@ Output::Output(String address, uint8_t pin):Device(address) {
 
 void Output::processTelegram(StreamClientSession *session, String tlg, String payload) {
   if (payload.length() > 0) {
-    char cmdAscii[1] = {payload.charAt(0)};
-    uint8_t cmd = atoi(cmdAscii);
-    // save state
-    EEPROM.update(pin, (cmd?EEPROM_STATE_ON:0));
-    // set the state
-    digitalWrite(pin,cmd);
-    // tell the handler that we changed to the ne state;
-    SystemHandler::getInstance()->reportEvent(this, String(cmdAscii) );
-
+    // Direct conversion without atoi to avoid buffer overflow
+    uint8_t cmd = payload.charAt(0) - '0';
+    if (cmd <= 1) {  // Validate input is 0 or 1
+      // save state
+      EEPROM.update(pin, (cmd ? EEPROM_STATE_ON : 0));
+      // set the state
+      digitalWrite(pin, cmd);
+      // tell the handler that we changed to the new state
+      SystemHandler::getInstance()->reportEvent(this, String(cmd));
+    } else {
+      session->writeTelegram(String("E:INVALID_CMD_FOR_OUTPUT:") + tlg);
+    }
   } else {
-    session->writeTelegram(String("E:INVALID_CMD_FOR_OUTPUT:'") + tlg);
-  } 
+    session->writeTelegram(String("E:INVALID_CMD_FOR_OUTPUT:") + tlg);
+  }
 }
 
 String Output::getState() {
@@ -487,11 +493,10 @@ String StreamClientSession::readTelegram() {
   while(this->stream->available() && !completeTelegram && !bufferOverflow ) {
     char c = this->stream->read();
     if (c == '\n' || c == '\r') {
-      // we should have more than 2 chars to have a complete telegram, if we do not have enough, we will just 
-      // ignore the lind end commands and continue reading.
-      if (writeId > readId & writeId - readId > 2) {
-        completeTelegram = true;
-      } else if ( readId > writeId && writeId + BUFFER_LEN - readId > 2 ) {
+      // we should have more than 2 chars to have a complete telegram, if we do not have enough, we will just
+      // ignore the line end commands and continue reading.
+      uint8_t bufferSize = (writeId >= readId) ? (writeId - readId) : (BUFFER_LEN - readId + writeId);
+      if (bufferSize > 2) {
         completeTelegram = true;
       }
     } else {
@@ -503,16 +508,20 @@ String StreamClientSession::readTelegram() {
   }
 
   if (bufferOverflow) {
-    // TODO: We are in problems;
-    // loog, read until wi clean the input queue and clean our buffer;
-    LOG("Buffer overflow!!");
+    LOG("Buffer overflow - resetting buffer");
+    // Reset buffer to recover from overflow
+    writeId = readId = 0;
+    // Drain remaining input to clear the stream
+    while (this->stream->available()) {
+      this->stream->read();
+    }
   }
 
 
   // new package received
   if (completeTelegram) {
     // copy the telegram
-    for (; readId != writeId; (readId++ %(BUFFER_LEN))) {
+    for (; readId != writeId; readId = (readId + 1) % BUFFER_LEN) {
       telegram += this->inputBuffer[readId];
     }
     LOG("Received a complete telegram:"+telegram);
@@ -554,6 +563,10 @@ void setup() {
   // the hardware SS pin, 53, is not us
   
   LOG(F("setup(): asign buttons")); 
+    for (uint8_t i = 18; i <= 21; i=i+1) {
+    sh->addDevice( new Button(getPaddedPin(i), i) );
+  }
+  
   // uint8_t BUTTONS_PINS[NUM_BUTTONS] = {22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52 };
   for (uint8_t i = 22; i <= 52; i=i+2) {
     sh->addDevice( new Button(getPaddedPin(i), i) );
@@ -574,12 +587,18 @@ void setup() {
 
 
 #ifdef USE_DHCP
-   while (Ethernet.begin(mac) == 0) {
-      Serial.println("Failed to configure Ethernet using DHCP");
-      delay(1);
-    }
+  // Try DHCP with retries
+  uint8_t dhcpRetries = 0;
+  while (Ethernet.begin(mac) == 0 && dhcpRetries < 10) {
+    Serial.println("Failed to configure Ethernet using DHCP, retrying...");
+    dhcpRetries++;
+  }
+  if (dhcpRetries >= 10) {
+    Serial.println("DHCP failed after 10 attempts, falling back to static IP");
+    Ethernet.begin(mac, myIP);
+  }
 #else
- Ethernet.begin(mac,myIP);  
+  Ethernet.begin(mac, myIP);
 #endif
 
   LOG("Ethernet IP: " + Ethernet.localIP());
@@ -602,7 +621,7 @@ void loop() {
 
   // when the client sends the first byte, say hello:
   if (client) {
-    
+
   LOG("Ethernet client available!");
     StreamClientSession* scs = new StreamClientSession(&client);
 
@@ -611,6 +630,7 @@ void loop() {
       SystemHandler::getInstance()->process();
     }
     SystemHandler::getInstance()->removeStream(scs);
+    delete scs;  // Free memory to prevent leak
 
     // close the connection:
     client.stop();
