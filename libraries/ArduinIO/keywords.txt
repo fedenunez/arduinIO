@@ -1,0 +1,44 @@
+#######################################
+# Syntax Coloring Map For ArduinIO
+#######################################
+
+#######################################
+# Datatypes (KEYWORD1)
+#######################################
+
+ArduinIO	KEYWORD1
+Device	KEYWORD1
+Button	KEYWORD1
+Output	KEYWORD1
+SystemHandler	KEYWORD1
+StreamClientSession	KEYWORD1
+
+#######################################
+# Methods and Functions (KEYWORD2)
+#######################################
+
+getInstance	KEYWORD2
+addDevice	KEYWORD2
+removeDevice	KEYWORD2
+addStream	KEYWORD2
+removeStream	KEYWORD2
+reportEvent	KEYWORD2
+process	KEYWORD2
+getDeviceByAddress	KEYWORD2
+getAddress	KEYWORD2
+getState	KEYWORD2
+getType	KEYWORD2
+processTelegram	KEYWORD2
+check	KEYWORD2
+readTelegram	KEYWORD2
+writeTelegram	KEYWORD2
+getPaddedPin	KEYWORD2
+
+#######################################
+# Constants (LITERAL1)
+#######################################
+
+MAX_NOF_DEVICES	LITERAL1
+MAX_NOF_STREAMS	LITERAL1
+BUFFER_LEN	LITERAL1
+EEPROM_STATE_ON	LITERAL1

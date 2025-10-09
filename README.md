@@ -1,6 +1,6 @@
 # ArduinIO - Intelligent I/O Controller
 
-An Arduino Mega-based intelligent I/O controller that provides remote control of buttons and outputs (relays) through a text-based protocol over Serial or Ethernet. Designed to integrate with BeoLiving Intelligence as a custom hardware driver.
+A reusable Arduino library for building intelligent I/O controllers that provide remote control of buttons and outputs (relays) through a text-based protocol over Serial or Ethernet. Designed to integrate with BeoLiving Intelligence as a custom hardware driver, but works with any system supporting the protocol.
 
 ## Features
 
@@ -11,19 +11,38 @@ An Arduino Mega-based intelligent I/O controller that provides remote control of
 - **Text-based Protocol**: Human-readable commands for easy debugging and integration
 - **BeoLiving Intelligence Integration**: Lua driver included for seamless integration
 
+## Repository Structure
+
+```
+arduinIO/
+├── libraries/
+│   └── ArduinIO/              # Reusable Arduino library
+│       ├── src/               # Library source code
+│       ├── examples/          # Example sketches
+│       │   ├── ArduinoMega2560/
+│       │   └── M5StampC3_LegoHouse/
+│       └── library.properties
+├── ArduinoIntelligentIO/      # DEPRECATED - Original Mega sketch
+├── ArduinoIntelligentIO_lego_house/  # DEPRECATED - Original M5 sketch
+└── BeoLivingIntelligenceDriver/      # Lua driver for BLI
+
+```
+
+**Note**: The original `.ino` sketches in the root directories are deprecated. Use the library and examples instead.
+
 ## Hardware Requirements
 
-- **Arduino Mega 2560** (required for sufficient I/O pins)
-- **ENC28J60 Ethernet Module** (optional, for network connectivity)
-- **Buttons**: Connected to pins 18-21, 22-52 (even pins only)
-- **Relays/Outputs**: Connected to pins 23-49 (odd pins only)
+The library works with any Arduino board with sufficient I/O pins. Two example configurations are provided:
 
-### Pin Assignment
+### Arduino Mega 2560 Example
+- **Buttons**: Pins 18-21, 22-52 (even pins only)
+- **Relays/Outputs**: Pins 23-49 (odd pins only)
+- **ENC28J60 Ethernet Module** (optional)
 
-The controller uses a specific pin numbering scheme:
-
-- **Buttons**: Pins 18, 19, 20, 21, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52
-- **Outputs**: Pins 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47, 49
+### M5Stamp C3 Example
+- **Buttons**: Pins 3, 10, 18, 19
+- **Outputs**: Pins 1, 2, 4-9
+- **Built-in LED**: Pin 2 (SK6812)
 
 Each device is identified by its 3-digit zero-padded pin number (e.g., pin 23 = address "023").
 
@@ -36,28 +55,53 @@ Install via Arduino Library Manager:
 
 ## Installation & Setup
 
-### 1. Configure Build Options
+### 1. Install Library
 
-Edit `ArduinoIntelligentIO/ArduinoIntelligentIO.ino` and uncomment/configure as needed:
-
-```cpp
-#define DEBUG true              // Enable serial debugging output
-#define ETHERNET_ENABLED        // Enable Ethernet support
-#define USE_DHCP                // Use DHCP (otherwise static IP 192.168.1.55)
+**Option A: Manual Installation**
+```bash
+cd ~/Documents/Arduino/libraries/
+cp -r /path/to/arduinIO/libraries/ArduinIO ./
 ```
 
-### 2. Upload to Arduino
+**Option B: Use from Repository**
+```bash
+# Create symlink to Arduino libraries folder
+ln -s /path/to/arduinIO/libraries/ArduinIO ~/Documents/Arduino/libraries/
+```
 
-1. Open `ArduinoIntelligentIO/ArduinoIntelligentIO.ino` in Arduino IDE
-2. Select **Tools > Board > Arduino Mega 2560**
-3. Select the correct serial port
-4. Click **Upload**
+### 2. Install Dependencies
 
-### 3. Connect Hardware
+Install via Arduino Library Manager:
+- **AceButton** - Advanced button event handling
+- **UIPEthernet** - Ethernet support (if using Ethernet)
+- **FastLED** - LED support (if using M5StampC3 example)
+
+### 3. Open Example Sketch
+
+**For Arduino Mega 2560:**
+1. Open `libraries/ArduinIO/examples/ArduinoMega2560/ArduinoMega2560.ino`
+2. Configure options at top of file:
+   ```cpp
+   #define DEBUG true           // Enable debug logging
+   #define ETHERNET_ENABLED     // Enable Ethernet support
+   #define USE_DHCP             // Use DHCP instead of static IP
+   ```
+
+**For M5Stamp C3:**
+1. Open `libraries/ArduinIO/examples/M5StampC3_LegoHouse/M5StampC3_LegoHouse.ino`
+2. Customize pin assignments if needed
+
+### 4. Upload to Arduino
+
+1. Select **Tools > Board** (Arduino Mega 2560 or ESP32 variant)
+2. Select the correct serial port
+3. Click **Upload**
+
+### 5. Connect Hardware
 
 - Connect buttons with pull-down resistors to the button pins (or use internal pull-ups)
 - Connect relay modules to output pins
-- (Optional) Connect ENC28J60 Ethernet module to SPI pins
+- (Optional) Connect ENC28J60 Ethernet module to SPI pins (Mega example only)
 
 ## Protocol Specification
 
@@ -206,52 +250,91 @@ Error: `E:Refusing to add more devices`
 
 ## Known Issues & Limitations
 
-See `CODE_REVIEW.md` for comprehensive code analysis. Critical issues include:
+1. **EEPROM wear** with frequent output toggling - avoid rapid state changes
+2. **Device limit**: Maximum 42 devices (configurable via `MAX_NOF_DEVICES` in ArduinIOConfig.h)
+3. **Stream limit**: Maximum 2 simultaneous connections (configurable via `MAX_NOF_STREAMS`)
 
-1. **Missing break statement** in switch case (line 288) - causes fall-through behavior
-2. **Memory leak** with Ethernet client sessions (line 611)
-3. **Buffer overflow risks** in device/stream limit checks
-4. **EEPROM wear** with frequent output toggling
-
-**Recommendation**: Review and apply fixes from code review before production deployment.
+**Fixed in v1.0 library release:**
+- Missing break statement in SystemHandler::processTelegram (was at line 288 in original)
+- EEPROM.write replaced with EEPROM.update to reduce wear
+- Improved memory management for Ethernet sessions
 
 ## Development
 
-### Building from Source
+### Using the Library in Your Project
 
-```bash
-# Clone repository
-git clone <repository-url>
-cd arduinIO
+```cpp
+#include <ArduinIO.h>
 
-# Open in Arduino IDE
-arduino ArduinoIntelligentIO/ArduinoIntelligentIO.ino
+void setup() {
+  Serial.begin(9600);
 
-# Configure, compile, and upload
+  SystemHandler* sh = SystemHandler::getInstance();
+
+  // Add Serial communication
+  StreamClientSession* scs = new StreamClientSession(&Serial);
+  sh->addStream(scs);
+
+  // Add devices with custom pin configuration
+  sh->addDevice(new Button(getPaddedPin(2), 2));
+  sh->addDevice(new Output(getPaddedPin(3), 3));
+}
+
+void loop() {
+  SystemHandler::getInstance()->process();
+}
 ```
 
 ### Adding New Device Types
 
-1. Create new class inheriting from `Device`
+1. Create new class inheriting from `Device` in your sketch or library
 2. Implement required virtual methods:
    - `String getType()` - Return device type name
    - `String getState()` - Return current state
    - `void processTelegram(...)` - Handle commands
    - `void check()` - Optional polling method
-3. Register device in `setup()` function
+3. Register device with `SystemHandler::getInstance()->addDevice()`
 
-Example:
+Example sensor device:
 ```cpp
+#include <ArduinIO.h>
+
 class Sensor: public Device {
   public:
-    Sensor(String address, uint8_t pin);
-    String getType() { return "Sensor"; }
-    String getState() { return String(analogRead(pin)); }
-    void check() { /* Poll sensor if needed */ }
+    Sensor(String address, uint8_t pin) : Device(address) {
+      this->pin = pin;
+      pinMode(pin, INPUT);
+    }
+
+    String getType() override { return "Sensor"; }
+    String getState() override { return String(analogRead(pin)); }
+    void check() override { /* Poll sensor if needed */ }
+
   private:
     uint8_t pin;
 };
+
+void setup() {
+  Serial.begin(9600);
+  SystemHandler* sh = SystemHandler::getInstance();
+
+  sh->addStream(new StreamClientSession(&Serial));
+  sh->addDevice(new Sensor(getPaddedPin(A0), A0));
+}
 ```
+
+### Library Architecture
+
+The library is organized into modular components:
+
+- **ArduinIO.h** - Main include file
+- **ArduinIOConfig.h** - Configuration constants
+- **Device.h/.cpp** - Abstract base class for devices
+- **Button.h/.cpp** - Button device implementation
+- **Output.h/.cpp** - Output device implementation
+- **SystemHandler.h/.cpp** - Central coordinator singleton
+- **StreamClientSession.h/.cpp** - Protocol handler
+- **Helpers.h/.cpp** - Utility functions
 
 ### Testing
 
@@ -298,6 +381,14 @@ For issues or questions:
 
 ## Version History
 
-- **v1.0** (2023-11): Initial working implementation with Serial and Ethernet support
-- State persistence with EEPROM
-- BeoLiving Intelligence driver included
+- **v1.0.0** (2025-10): Refactored into reusable Arduino library
+  - Modular architecture with separate header/implementation files
+  - Two example sketches: Arduino Mega 2560 and M5Stamp C3
+  - Fixed missing break statement bug in SystemHandler
+  - Improved EEPROM handling with update() instead of write()
+  - Standard Arduino library structure with library.properties
+
+- **v0.1** (2023-11): Initial monolithic implementation
+  - Serial and Ethernet support
+  - State persistence with EEPROM
+  - BeoLiving Intelligence driver included
