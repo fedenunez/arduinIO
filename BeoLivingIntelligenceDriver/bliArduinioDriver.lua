@@ -1,14 +1,15 @@
 driver_label = "ArduinIO"
 driver_help= "Driver for ArduinIO Devices"
-
+driver_has_resource_test= true
+driver_load_system_help = "Loads all available buttons and outputs from the ArduinIO controller."
 
 driver_channels= {
   rs232( "RS232", "rs232", "RS232 channel", "Direct connection through RS232",{
-      enumArgument("baudRate", {  38400, 115200}, 38400, {hidden = "true", transient= "true"}),
+      enumArgument("baudRate", {  9600, 38400, 115200}, 9600, {hidden = "true", transient= "true"}),
       enumArgument("fcMode", {"None"}, "None", {hidden = "true", transient= "true"}),
     }
     ),
-  TCP(2001, "192.168.1.10", "Ethernet", "TCP channel help")
+  TCP(23, "192.168.1.55", "Ethernet", "TCP channel for network connection")
 }
 
 
@@ -128,6 +129,82 @@ function process()
   channel.retry("Connection failed, retrying in 10 seconds", 10)
   driver.setError()
   return CONST.HW_ERROR
+end
+
+-- Request Resources Function
+-- Called by BeoLiving Intelligence to discover all devices connected to the Arduino
+-- Sends ?:LIST command and parses R:address:type responses
+-- Returns: (bool success, int count) or (bool false, string error_message)
+function requestResources()
+  Trace("requestResources: Starting resource discovery", false)
+
+  -- Check if channel is connected
+  if not channel.status() then
+    return false, "Channel not connected. Please check your connection settings."
+  end
+
+  -- Send LIST command to Arduino
+  channel.write('?:LIST\r\n')
+  sleep(0.5) -- Give Arduino time to process
+
+  local resourceCount = 0
+  local timeout = 0
+  local maxTimeout = 50 -- 5 seconds max (50 * 100ms)
+
+  -- Read all resource responses
+  while timeout < maxTimeout do
+    local msgError, msg = channel.readUntil("\r\n")
+
+    if msgError == CONST.OK then
+      Trace("requestResources: Received message: " .. msg, false)
+
+      -- Parse resource message format: R:address:type
+      if msg:sub(1,2) == "R:" then
+        local address = msg:sub(3,5)
+        local deviceType = msg:sub(7)
+
+        Trace("requestResources: Found device - Address: " .. address .. ", Type: " .. deviceType, false)
+
+        -- Map Arduino device type to BeoLiving resource type
+        local resourceType = "BUTTON" -- default
+        if deviceType == "Output" then
+          resourceType = "Light"
+        elseif deviceType == "Button" then
+          resourceType = "BUTTON"
+        end
+
+        -- Create discovered resource entry
+        local discRes = {
+          ["address"] = address,
+          ["name"] = deviceType .. " " .. address,
+          ["type"] = resourceType,
+          ["description"] = "ArduinIO " .. deviceType .. " at pin " .. address,
+          ["areaName"] = "",
+          ["zoneName"] = ""
+        }
+
+        AddDiscoveredResource(discRes)
+        resourceCount = resourceCount + 1
+      elseif msg:sub(1,2) == "E:" then
+        -- Error message from Arduino
+        Error("requestResources: Arduino error: " .. msg:sub(3), false)
+        return false, "Arduino returned error: " .. msg:sub(3)
+      end
+
+      timeout = 0 -- Reset timeout on successful read
+    else
+      -- No more messages available
+      sleep(0.1)
+      timeout = timeout + 1
+    end
+  end
+
+  if resourceCount == 0 then
+    return false, "No resources discovered. Make sure your Arduino has devices configured."
+  end
+
+  Trace("requestResources: Successfully discovered " .. resourceCount .. " resources", false)
+  return true, resourceCount
 end
 
 

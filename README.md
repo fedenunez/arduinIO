@@ -112,7 +112,8 @@ The controller uses a text-based protocol with `\r\n` line terminators.
 | Command | Format | Description | Example |
 |---------|--------|-------------|---------|
 | Device Command | `D:address:value` | Send command to device | `D:023:1` (turn on output 023) |
-| Query All | `?:ALL` | Request state of all devices | `?:ALL` |
+| Query All States | `?:ALL` | Request state of all devices | `?:ALL` |
+| Query Resources | `?:LIST` | Request list of all devices (for discovery) | `?:LIST` |
 | Query Device | `?:address` | Request state of specific device | `?:023` |
 
 ### Responses (from Arduino)
@@ -120,6 +121,7 @@ The controller uses a text-based protocol with `\r\n` line terminators.
 | Response | Format | Description | Example |
 |----------|--------|-------------|---------|
 | State | `S:address:state` | Device state response | `S:023:1` (output 023 is ON) |
+| Resource | `R:address:type` | Resource info (device discovery) | `R:023:Output` |
 | Event | `!:address:event` | Event notification | `!:022:0` (button 022 pressed) |
 | Error | `E:error_message` | Error message | `E:DEVICE_NOT_FOUND:D:099:1` |
 
@@ -142,7 +144,11 @@ The controller uses a text-based protocol with `\r\n` line terminators.
 # Connect via serial terminal
 screen /dev/ttyACM0 9600
 
-# Query all devices
+# Discover all devices (resource list)
+?:LIST
+# Returns: R:022:Button, R:023:Output, etc.
+
+# Query all device states
 ?:ALL
 
 # Turn on output 023 (relay)
@@ -176,7 +182,16 @@ The included Lua driver (`BeoLivingIntelligenceDriver/bliArduinioDriver.lua`) pr
 2. Install the driver through the web interface
 3. Configure the connection:
    - **RS232**: Direct serial connection at 9600 baud
-   - **TCP**: Network connection to Arduino's IP address
+   - **TCP**: Network connection to Arduino's IP address (default: 192.168.1.55:23)
+4. Use "Load System" button to automatically discover all connected devices
+
+### Resource Discovery
+
+The driver supports automatic resource discovery:
+- Click the "Load System" button in BeoLiving Intelligence interface
+- Driver sends `?:LIST` command to Arduino
+- All buttons and outputs are automatically added to the system
+- No manual configuration required!
 
 ### Resource Types
 

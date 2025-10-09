@@ -55,10 +55,12 @@ Text-based telegram format with `\r\n` line endings:
 **Commands to Arduino:**
 - `D:address:value` - Send command to device (e.g., `D:023:1` turns on output 023)
 - `?:ALL` - Query all device states
+- `?:LIST` - Query all device resources (for discovery/resource loading)
 - `?:address` - Query specific device state
 
 **Responses from Arduino:**
 - `S:address:state` - State response (e.g., `S:023:1` means output 023 is ON)
+- `R:address:type` - Resource info for discovery (e.g., `R:023:Output`, `R:022:Button`)
 - `!:address:event` - Event notification (e.g., `!:022:0` means button 022 pressed)
 - `E:error_message` - Error message
 
@@ -77,10 +79,11 @@ Outputs store their last state in EEPROM using the pin number as EEPROM address.
 ## BeoLiving Intelligence Driver
 
 The `BeoLivingIntelligenceDriver/bliArduinioDriver.lua` file is a Lua driver that connects BeoLiving Intelligence to the Arduino. It:
-- Supports both RS232 and TCP (Ethernet) channels
+- Supports both RS232 (9600 baud) and TCP (port 23, Ethernet) channels
 - Maps Arduino devices to BeoLiving resource types (BUTTON, Light/DIMMER)
 - Translates between BeoLiving commands and Arduino telegrams
 - Inverted logic: Arduino state "0" → BeoLiving LEVEL=100 (ON)
+- **Resource discovery**: Implements `requestResources()` function that sends `?:LIST` command to automatically discover all devices
 
 ## Build and Development
 
@@ -137,7 +140,8 @@ void loop() {
 
 Connect via Serial (9600 baud) or Telnet (port 23 if Ethernet enabled):
 ```
-?:ALL              # Query all devices
+?:LIST             # Discover all devices (returns R:address:type for each)
+?:ALL              # Query all device states
 D:023:1            # Turn on output 023
 D:023:0            # Turn off output 023
 ?:023              # Query output 023 state

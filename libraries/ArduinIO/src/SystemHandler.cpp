@@ -163,17 +163,25 @@ void SystemHandler::processTelegram(StreamClientSession * session, String tlg) {
 
     case('?'):
       // status query it could be for a device or for the whole system:
-      // ?:ALL => All devices;
+      // ?:ALL => All device states
+      // ?:LIST => All device resources (for discovery)
+      // ?:address => Specific device state
       if (parseDeviceTelegram(tlg, &address, &payload)) {
         LOG("Parsed telegram: address:" + address + "; p:" + payload);
         if (address == "ALL") {
-          LOG(" TODO: send status for all the devices:");
+          LOG("Send status for all the devices");
           for (int i = 0; i < nof_devices; i++) {
             Device* currentDevice = devicesList[i];
             String state = currentDevice->getState();
             if (state.length() > 0) {
               session->writeTelegram(String("S:") + currentDevice->getAddress() + ":" + state);
             }
+          }
+        } else if (address == "LIST") {
+          LOG("Send resource list for all devices");
+          for (int i = 0; i < nof_devices; i++) {
+            Device* currentDevice = devicesList[i];
+            session->writeTelegram(String("R:") + currentDevice->getAddress() + ":" + currentDevice->getType());
           }
         } else {
           Device * d = getDeviceByAddress(address);

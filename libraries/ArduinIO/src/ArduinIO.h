@@ -15,10 +15,12 @@
   Commands to Arduino:
     D:address:value - Send command to device (e.g., D:023:1)
     ?:ALL - Query all device states
+    ?:LIST - Query all device resources (for discovery)
     ?:address - Query specific device state
 
   Responses from Arduino:
     S:address:state - State response (e.g., S:023:1)
+    R:address:type - Resource info (e.g., R:023:Output)
     !:address:event - Event notification (e.g., !:022:0)
     E:error_message - Error message
 */
