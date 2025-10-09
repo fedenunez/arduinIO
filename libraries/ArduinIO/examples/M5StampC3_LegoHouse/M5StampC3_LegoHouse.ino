@@ -70,13 +70,13 @@ void setup() {
 
   // Add buttons on specific pins
   LOG(F("setup(): assign buttons"));
-  sh->addDevice(new Button(getPaddedPin(3), 3));
-  sh->addDevice(new Button(getPaddedPin(10), 10));
+  sh->addDevice(new Button(getPaddedPin(10), 10)); //sensor
   sh->addDevice(new Button(getPaddedPin(18), 18));
   sh->addDevice(new Button(getPaddedPin(19), 19));
 
   // Add outputs on specific pins
   LOG(F("setup(): assign outputs"));
+  sh->addDevice(new Output(getPaddedPin(0), 0));
   sh->addDevice(new Output(getPaddedPin(1), 1));
   sh->addDevice(new Output(getPaddedPin(2), 2));
   sh->addDevice(new Output(getPaddedPin(4), 4));
