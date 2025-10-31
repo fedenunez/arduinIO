@@ -4,10 +4,11 @@ A reusable Arduino library for building intelligent I/O controllers that provide
 
 ## Features
 
-- **Multi-device Support**: Control up to 42 devices (buttons and outputs)
+- **Multi-device Support**: Control up to 42 devices (buttons, outputs, and servos)
 - **Multiple Communication Channels**: Serial (RS232) and Ethernet (TCP/IP)
 - **Event-driven Button Handling**: Click, double-click, long press, and repeat press detection
-- **State Persistence**: Outputs remember their last state through power cycles (EEPROM)
+- **Servo Motor Control**: Configurable angle range (180°, 270°, etc.) with smooth positioning
+- **State Persistence**: Outputs and servos remember their last state through power cycles (EEPROM)
 - **Text-based Protocol**: Human-readable commands for easy debugging and integration
 - **BeoLiving Intelligence Integration**: Lua driver included for seamless integration
 
@@ -37,6 +38,7 @@ The library works with any Arduino board with sufficient I/O pins. Two example c
 ### Arduino Mega 2560 Example
 - **Buttons**: Pins 18-21, 22-52 (even pins only)
 - **Relays/Outputs**: Pins 23-49 (odd pins only)
+- **Servos**: PWM-capable pins 9-13 (optional)
 - **ENC28J60 Ethernet Module** (optional)
 
 ### M5Stamp C3 Example
@@ -52,6 +54,7 @@ Install via Arduino Library Manager:
 
 - **AceButton** - Advanced button event handling library
 - **UIPEthernet** - Ethernet support for ENC28J60 modules (if Ethernet enabled)
+- **ESP32Servo** - Servo support for ESP32 platforms (if using servos on ESP32)
 
 ## Installation & Setup
 
@@ -74,6 +77,7 @@ ln -s /path/to/arduinIO/libraries/ArduinIO ~/Documents/Arduino/libraries/
 Install via Arduino Library Manager:
 - **AceButton** - Advanced button event handling
 - **UIPEthernet** - Ethernet support (if using Ethernet)
+- **ESP32Servo** - Servo support (if using servos on ESP32)
 - **FastLED** - LED support (if using M5StampC3 example)
 
 ### 3. Open Example Sketch
@@ -111,7 +115,7 @@ The controller uses a text-based protocol with `\r\n` line terminators.
 
 | Command | Format | Description | Example |
 |---------|--------|-------------|---------|
-| Device Command | `D:address:value` | Send command to device | `D:023:1` (turn on output 023) |
+| Device Command | `D:address:value` | Send command to device | `D:023:1` (turn on output 023)<br>`D:009:090` (set servo 009 to 90°)<br>`D:009:P050` (set servo to 50%) |
 | Query All States | `?:ALL` | Request state of all devices | `?:ALL` |
 | Query Resources | `?:LIST` | Request list of all devices (for discovery) | `?:LIST` |
 | Query Device | `?:address` | Request state of specific device | `?:023` |
@@ -120,9 +124,9 @@ The controller uses a text-based protocol with `\r\n` line terminators.
 
 | Response | Format | Description | Example |
 |----------|--------|-------------|---------|
-| State | `S:address:state` | Device state response | `S:023:1` (output 023 is ON) |
-| Resource | `R:address:type` | Resource info (device discovery) | `R:023:Output` |
-| Event | `!:address:event` | Event notification | `!:022:0` (button 022 pressed) |
+| State | `S:address:state` | Device state response | `S:023:1` (output 023 is ON)<br>`S:009:090:050` (servo 009 at 90°/50%) |
+| Resource | `R:address:type` | Resource info (device discovery) | `R:023:Output`<br>`R:009:Servo` |
+| Event | `!:address:event` | Event notification | `!:022:0` (button 022 pressed)<br>`!:009:090:050` (servo 009 moved to 90°/50%) |
 | Error | `E:error_message` | Error message | `E:DEVICE_NOT_FOUND:D:099:1` |
 
 ### Button Event Codes
@@ -199,16 +203,21 @@ The driver supports automatic resource discovery:
 - **Light** (DIMMER): Outputs mapped as dimmable lights
   - Level 0 = OFF (Arduino state "1")
   - Level 100 = ON (Arduino state "0")
-
-**Note**: The driver uses inverted logic for historical reasons.
+  - **Note**: Inverted logic for historical reasons
+- **shade** (SHADE): Servos mapped as motorized shades
+  - Level 0-100% controlled via percentage protocol (P000-P100)
+  - Arduino converts percentage to angle based on configured min/max range
+  - State includes both angle and percentage for full visibility
+  - Smooth position control with EEPROM memory
 
 ## State Persistence
 
-Output states are automatically saved to EEPROM and restored on power-up:
+Device states are automatically saved to EEPROM and restored on power-up:
 
-- Outputs remember their last state through power cycles
+- **Outputs** remember their last ON/OFF state through power cycles
+- **Servos** remember their last angle position (stored as 2 bytes at EEPROM address 256 + pin)
 - EEPROM writes are optimized (only writes when state changes)
-- **Warning**: Frequent toggling (e.g., rapid blinking) may wear out EEPROM over time (typical lifespan: 100,000 write cycles)
+- **Warning**: Frequent changes (e.g., rapid toggling or servo sweeping) may wear out EEPROM over time (typical lifespan: 100,000 write cycles)
 
 ## Architecture Overview
 
@@ -218,6 +227,7 @@ Output states are automatically saved to EEPROM and restored on power-up:
 - **Device** (Abstract): Base class for all I/O devices
   - **Button**: Input device with event detection
   - **Output**: Digital output with state persistence
+  - **ServoDevice**: Servo motor control with configurable angle range and state persistence
 - **StreamClientSession**: Protocol handler for any Stream (Serial, Ethernet)
 
 ### Design Patterns
@@ -293,6 +303,7 @@ void setup() {
   // Add devices with custom pin configuration
   sh->addDevice(new Button(getPaddedPin(2), 2));
   sh->addDevice(new Output(getPaddedPin(3), 3));
+  sh->addDevice(new ServoDevice(getPaddedPin(9), 9, 0, 180));  // Servo with 0-180° range
 }
 
 void loop() {

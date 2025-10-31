@@ -6,8 +6,6 @@
 
   Pin Configuration:
   - LED: pin 2 (SK6812)
-  - Buttons: pins 3, 10, 18, 19
-  - Outputs: pins 1, 2, 4-9
 
   Features:
   - FastLED rainbow status indicator
@@ -70,21 +68,24 @@ void setup() {
 
   // Add buttons on specific pins
   LOG(F("setup(): assign buttons"));
-  sh->addDevice(new Button(getPaddedPin(10), 10)); //sensor
-  sh->addDevice(new Button(getPaddedPin(18), 18));
+  sh->addDevice(new Button(getPaddedPin(18), 18)); //sensor
   sh->addDevice(new Button(getPaddedPin(19), 19));
+  //sh->addDevice(new Button(getPaddedPin(19), 19));
 
   // Add outputs on specific pins
   LOG(F("setup(): assign outputs"));
-  sh->addDevice(new Output(getPaddedPin(0), 0));
-  sh->addDevice(new Output(getPaddedPin(1), 1));
-  sh->addDevice(new Output(getPaddedPin(2), 2));
   sh->addDevice(new Output(getPaddedPin(4), 4));
   sh->addDevice(new Output(getPaddedPin(5), 5));
   sh->addDevice(new Output(getPaddedPin(6), 6));
   sh->addDevice(new Output(getPaddedPin(7), 7));
   sh->addDevice(new Output(getPaddedPin(8), 8));
-  sh->addDevice(new Output(getPaddedPin(9), 9));
+  sh->addDevice(new Output(getPaddedPin(10), 10));
+  sh->addDevice(new Output(getPaddedPin(1), 1));
+  sh->addDevice(new Output(getPaddedPin(0), 0));
+
+  // Add servo on pin 9
+  LOG(F("setup(): assign servos"));
+  sh->addDevice(new ServoDevice(getPaddedPin(9), 9, 0, 180));  // Standard servo (0-180°)
 
   LOG(F("setup(): end"));
 }

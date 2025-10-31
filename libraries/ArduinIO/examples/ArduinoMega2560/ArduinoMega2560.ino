@@ -7,6 +7,7 @@
   Pin Configuration:
   - Buttons: pins 18-21 (sequential) + 22-52 (even pins only)
   - Outputs: pins 23-49 (odd pins only)
+  - Servos: (optional) pins 9-13 (PWM-capable pins)
 
   Configuration:
   - Uncomment #define DEBUG to enable logging
@@ -60,6 +61,14 @@ void setup() {
   for (uint8_t i = 23; i <= 49; i += 2) {
     sh->addDevice(new Output(getPaddedPin(i), i));
   }
+
+  // Optional: Add servos (requires PWM-capable pins)
+  // Uncomment to enable servo support
+  // LOG(F("setup(): assign servos"));
+  // sh->addDevice(new ServoDevice(getPaddedPin(9), 9, 0, 180));    // Standard servo (0-180°)
+  // sh->addDevice(new ServoDevice(getPaddedPin(10), 10, 0, 180));  // Standard servo (0-180°)
+  // sh->addDevice(new ServoDevice(getPaddedPin(11), 11, 0, 270));  // Extended range servo (0-270°)
+  // sh->addDevice(new ServoDevice(getPaddedPin(12), 12, 45, 135)); // Restricted range (45-135°)
 
 #ifdef ETHERNET_ENABLED
   LOG("Initializing ethernet");

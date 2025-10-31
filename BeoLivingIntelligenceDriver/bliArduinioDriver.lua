@@ -31,15 +31,31 @@ resource_types= {
       ["_SYNC"] = {}
     },
     states= {  numericArgument("LEVEL", 0, 0, 100) }
+  },
+  ["shade"]= {
+    standardResourceType= "SHADE",
+    address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
+    commands= {
+      SET= {
+        context_help= "Set the shade position.",
+        arguments= { numericArgument("LEVEL", 0, 0, 100,
+        { context_help= "The position of the shade (percentage, 0=closed, 100=open)" } )          }},
+      ["_SYNC"] = {}
+    },
+    states= {  numericArgument("LEVEL", 0, 0, 100) }
   }
 }
 
 local function isAButtonEvent(command,address)
   return (command == "!" and readResource("BUTTON", address))
-end 
+end
 
 local function isOutputState(command,address)
   return (command == "!" or command == "S") and readResource("Light", address)
+end
+
+local function isServoState(command,address)
+  return (command == "!" or command == "S") and readResource("shade", address)
 end 
 
 
@@ -51,9 +67,20 @@ function executeCommand(command, resource, commandArgs)
       local currentLevel = resource.states['LEVEL']
       if level < (currentLevel - 5) or level == 0 then
         channel.write('D:'..resource.address..':1\r\n')
-      else 
+      else
         channel.write('D:'..resource.address..':0\r\n')
       end
+    elseif command == '_SYNC' then
+      channel.write('?:ALL\r\n')
+    end
+
+  elseif resource.typeId == 'shade' then
+    if command == "SET" then
+      local level = commandArgs['LEVEL']
+      -- Send percentage directly to Arduino (format: P050 for 50%)
+      local percentageStr = string.format("P%03d", level)
+      channel.write('D:'..resource.address..':'..percentageStr..'\r\n')
+      Trace('Servo command: D:'..resource.address..':'..percentageStr, false)
     elseif command == '_SYNC' then
       channel.write('?:ALL\r\n')
     end
@@ -79,8 +106,28 @@ local function processMessage(msg)
 
         if state == "0" then
           setResourceState("Light",address, {LEVEL=100})
-        else 
+        else
           setResourceState("Light",address, {LEVEL=0})
+        end
+
+      elseif isServoState(command, address) then
+        -- Servo state format is "angle:percentage" (e.g., "090:050" for 90° = 50%)
+        local stateStr = msg:sub(7)  -- Get everything after "S:NNN:" or "!:NNN:"
+        local colonPos = stateStr:find(":")
+
+        if colonPos then
+          -- Extract percentage (after colon)
+          local percentageStr = stateStr:sub(colonPos + 1, colonPos + 3)
+          local percentage = tonumber(percentageStr)
+
+          if percentage then
+            setResourceState("shade", address, {LEVEL=percentage})
+            Trace("Servo state: " .. address .. " percentage=" .. percentage, false)
+          else
+            Error("Invalid servo percentage in message: " .. msg)
+          end
+        else
+          Error("Invalid servo state format in message: " .. msg)
         end
 
       elseif isAButtonEvent(command, address) then
@@ -171,6 +218,8 @@ function requestResources()
           resourceType = "Light"
         elseif deviceType == "Button" then
           resourceType = "BUTTON"
+        elseif deviceType == "Servo" then
+          resourceType = "shade"
         end
 
         -- Create discovered resource entry

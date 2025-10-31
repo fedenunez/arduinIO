@@ -8,20 +8,27 @@
   - Device: Abstract base class for all I/O devices
   - Button: Input device with event detection (click, double-click, long press, repeat)
   - Output: Digital output (relay) with EEPROM state persistence
+  - ServoDevice: Servo motor control with configurable angle range (0-180/270/etc)
   - SystemHandler: Singleton coordinator managing devices and streams
   - StreamClientSession: Protocol handler for any Arduino Stream
 
   Protocol:
   Commands to Arduino:
-    D:address:value - Send command to device (e.g., D:023:1)
+    D:address:value - Send command to device
+      Output: D:023:1 (turn on output 023)
+      Servo: D:009:090 (set servo 009 to 90°) or D:009:P050 (set to 50%)
     ?:ALL - Query all device states
     ?:LIST - Query all device resources (for discovery)
     ?:address - Query specific device state
 
   Responses from Arduino:
-    S:address:state - State response (e.g., S:023:1)
-    R:address:type - Resource info (e.g., R:023:Output)
-    !:address:event - Event notification (e.g., !:022:0)
+    S:address:state - State response
+      Output: S:023:1 (output 023 is ON)
+      Servo: S:009:090:050 (servo 009 at 90° = 50% of its range)
+    R:address:type - Resource info (e.g., R:023:Output, R:009:Servo)
+    !:address:event - Event notification
+      Button: !:022:0 (button 022 pressed)
+      Servo: !:009:090:050 (servo 009 moved to 90°/50%)
     E:error_message - Error message
 */
 
@@ -39,6 +46,7 @@
 #include "Device.h"
 #include "Button.h"
 #include "Output.h"
+#include "Servo.h"
 #include "SystemHandler.h"
 
 #endif // ARDUINIO_H

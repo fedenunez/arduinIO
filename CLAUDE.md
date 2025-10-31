@@ -43,7 +43,8 @@ BeoLivingIntelligenceDriver/      # Lua driver for BLI integration
 **Device (abstract base)**: Base class for all I/O devices. Subclasses:
 - `Button`: Input device using AceButton library with event detection (click, double-click, long press, repeat)
 - `Output`: Digital output (relay) with EEPROM state persistence to survive reboots
-- Location: `libraries/ArduinIO/src/Device.h/.cpp`, `Button.h/.cpp`, `Output.h/.cpp`
+- `ServoDevice`: Servo motor control with configurable angle range and EEPROM state persistence
+- Location: `libraries/ArduinIO/src/Device.h/.cpp`, `Button.h/.cpp`, `Output.h/.cpp`, `Servo.h/.cpp`
 
 **StreamClientSession**: Protocol handler wrapping any Stream (Serial, EthernetClient). Implements circular buffer for telegram parsing and formatting.
 - Location: `libraries/ArduinIO/src/StreamClientSession.h/.cpp`
@@ -53,15 +54,22 @@ BeoLivingIntelligenceDriver/      # Lua driver for BLI integration
 Text-based telegram format with `\r\n` line endings:
 
 **Commands to Arduino:**
-- `D:address:value` - Send command to device (e.g., `D:023:1` turns on output 023)
+- `D:address:value` - Send command to device
+  - Output: `D:023:1` turns on output 023
+  - Servo: `D:009:090` sets servo 009 to 90 degrees (3-digit angle)
+  - Servo: `D:009:P050` sets servo 009 to 50% of its configured range
 - `?:ALL` - Query all device states
 - `?:LIST` - Query all device resources (for discovery/resource loading)
 - `?:address` - Query specific device state
 
 **Responses from Arduino:**
-- `S:address:state` - State response (e.g., `S:023:1` means output 023 is ON)
-- `R:address:type` - Resource info for discovery (e.g., `R:023:Output`, `R:022:Button`)
-- `!:address:event` - Event notification (e.g., `!:022:0` means button 022 pressed)
+- `S:address:state` - State response
+  - Output: `S:023:1` means output 023 is ON
+  - Servo: `S:009:090:050` means servo 009 is at 90° (50% of its range)
+- `R:address:type` - Resource info for discovery (e.g., `R:023:Output`, `R:022:Button`, `R:009:Servo`)
+- `!:address:event` - Event notification
+  - Button: `!:022:0` means button 022 pressed
+  - Servo: `!:009:090:050` means servo 009 moved to 90° (50% of range)
 - `E:error_message` - Error message
 
 ### Pin Assignment Strategy
@@ -69,20 +77,46 @@ Text-based telegram format with `\r\n` line endings:
 The code uses a **specific pin numbering scheme on Arduino Mega**:
 - Buttons: pins 18-21 (sequential) + 22-52 (even pins only)
 - Outputs: pins 23-49 (odd pins only)
+- Servos: PWM-capable pins (e.g., 9-13 on Mega)
 
 Addresses are 3-digit zero-padded pin numbers (e.g., pin 23 → address "023").
 
+### Servo Configuration
+
+Servos are configurable at construction time with minimum and maximum angle parameters:
+```cpp
+sh->addDevice(new ServoDevice(getPaddedPin(9), 9, 0, 180));    // Standard servo (0-180°)
+sh->addDevice(new ServoDevice(getPaddedPin(10), 10, 0, 270));  // Extended range (0-270°)
+sh->addDevice(new ServoDevice(getPaddedPin(11), 11, 45, 135)); // Restricted range (45-135°)
+```
+
+Commands accept either:
+- 3-digit angle values (e.g., `D:009:090` for 90°) validated against configured min/max
+- Percentage format (e.g., `D:009:P050` for 50%) which is converted to angle within the min/max range
+
+State responses include both angle and percentage: `S:009:090:050` (90° = 50% of range).
+
+**Percentage-to-angle conversion:**
+```
+angle = minAngle + (percentage * (maxAngle - minAngle)) / 100
+percentage = ((angle - minAngle) * 100) / (maxAngle - minAngle)
+```
+
 ### State Persistence
 
-Outputs store their last state in EEPROM using the pin number as EEPROM address. Value `201` indicates ON state, `0` indicates OFF. On reboot, outputs restore their previous state from EEPROM.
+**Outputs**: Store their last state in EEPROM using the pin number as EEPROM address. Value `201` indicates ON state, `0` indicates OFF. On reboot, outputs restore their previous state from EEPROM.
+
+**Servos**: Store their last angle in EEPROM at address `256 + pin` (2 bytes: high and low). On reboot, servos restore their previous position. Default position is center (maxAngle/2).
 
 ## BeoLiving Intelligence Driver
 
 The `BeoLivingIntelligenceDriver/bliArduinioDriver.lua` file is a Lua driver that connects BeoLiving Intelligence to the Arduino. It:
 - Supports both RS232 (9600 baud) and TCP (port 23, Ethernet) channels
-- Maps Arduino devices to BeoLiving resource types (BUTTON, Light/DIMMER)
+- Maps Arduino devices to BeoLiving resource types:
+  - `Button` → `BUTTON` (events: PRESS, HOLD, RELEASE)
+  - `Output` → `Light` (DIMMER with inverted logic: Arduino "0" = BLI LEVEL 100)
+  - `Servo` → `shade` (SHADE using percentage protocol: BLI sends P050 format, Arduino converts to angle based on configured min/max)
 - Translates between BeoLiving commands and Arduino telegrams
-- Inverted logic: Arduino state "0" → BeoLiving LEVEL=100 (ON)
 - **Resource discovery**: Implements `requestResources()` function that sends `?:LIST` command to automatically discover all devices
 
 ## Build and Development
