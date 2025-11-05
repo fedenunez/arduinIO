@@ -2,14 +2,40 @@
 #include "SystemHandler.h"
 #include "Helpers.h"
 
-Button::Button(String address, uint8_t pin) : Device(address) {
+Button::Button(String address, uint8_t pin, bool activeLow, bool useInternalPull) : Device(address) {
   this->pin = pin;
+  this->activeLow = activeLow;
+  this->useInternalPull = useInternalPull;
 
-  // Button uses the built-in pull up register.
-  pinMode(pin, INPUT_PULLUP);
+  // Configure pin mode based on activeLow and useInternalPull settings
+  if (activeLow) {
+    // Button is normally HIGH, goes LOW when pressed
+    if (useInternalPull) {
+      // Use internal pull-up resistor
+      pinMode(pin, INPUT_PULLUP);
+    } else {
+      // Use external pull-up resistor
+      pinMode(pin, INPUT);
+    }
+  } else {
+    // Button is normally LOW, goes HIGH when pressed
+    if (useInternalPull) {
+      // Use internal pull-down resistor (ESP32 only)
+      #if defined(ESP32)
+        pinMode(pin, INPUT_PULLDOWN);
+      #else
+        pinMode(pin, INPUT);  // Fallback to INPUT if PULLDOWN not available
+      #endif
+    } else {
+      // Use external pull-down resistor
+      pinMode(pin, INPUT);
+    }
+  }
 
-  // initialize the corresponding AceButton
-  aceButton.init(pin, HIGH, pin);
+  // Initialize AceButton with correct default state
+  // Second parameter is the default (unpressed) state
+  uint8_t defaultState = activeLow ? HIGH : LOW;
+  aceButton.init(pin, defaultState, pin);
 
   // Get system button config and set event handler
   buttonConfig = ButtonConfig::getSystemButtonConfig();

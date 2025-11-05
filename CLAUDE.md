@@ -42,6 +42,13 @@ BeoLivingIntelligenceDriver/      # Lua driver for BLI integration
 
 **Device (abstract base)**: Base class for all I/O devices. Subclasses:
 - `Button`: Input device using AceButton library with event detection (click, double-click, long press, repeat)
+  - Configurable active-low/active-high mode with internal or external pull resistors
+  - Active-low (default): button normally HIGH, goes LOW when pressed
+    - With internal pull-up: `INPUT_PULLUP` (default)
+    - With external pull-up: `INPUT`
+  - Active-high: button normally LOW, goes HIGH when pressed
+    - With internal pull-down: `INPUT_PULLDOWN` (ESP32 only)
+    - With external pull-down: `INPUT`
 - `Output`: Digital output (relay) with EEPROM state persistence to survive reboots
 - `ServoDevice`: Servo motor control with configurable angle range and EEPROM state persistence
 - Location: `libraries/ArduinIO/src/Device.h/.cpp`, `Button.h/.cpp`, `Output.h/.cpp`, `Servo.h/.cpp`
@@ -142,8 +149,21 @@ In your sketch:
 void setup() {
   SystemHandler* sh = SystemHandler::getInstance();
   sh->addStream(new StreamClientSession(&Serial));
+
+  // Button configuration examples:
+  // Default: active-low with internal pull-up (INPUT_PULLUP)
   sh->addDevice(new Button(getPaddedPin(2), 2));
-  sh->addDevice(new Output(getPaddedPin(3), 3));
+
+  // Active-low with external pull-up resistor (INPUT)
+  sh->addDevice(new Button(getPaddedPin(3), 3, true, false));
+
+  // Active-high with internal pull-down (INPUT_PULLDOWN on ESP32)
+  sh->addDevice(new Button(getPaddedPin(4), 4, false, true));
+
+  // Active-high with external pull-down resistor (INPUT)
+  sh->addDevice(new Button(getPaddedPin(5), 5, false, false));
+
+  sh->addDevice(new Output(getPaddedPin(6), 6));
 }
 
 void loop() {

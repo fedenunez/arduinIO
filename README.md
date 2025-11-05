@@ -103,9 +103,13 @@ Install via Arduino Library Manager:
 
 ### 5. Connect Hardware
 
-- Connect buttons with pull-down resistors to the button pins (or use internal pull-ups)
-- Connect relay modules to output pins
-- (Optional) Connect ENC28J60 Ethernet module to SPI pins (Mega example only)
+- **Buttons** (configurable via constructor parameters):
+  - Default (active-low, internal pull-up): Connect button between pin and GND
+  - Active-low with external pull-up: Connect button between pin and GND, add external pull-up resistor (10kΩ) between pin and VCC
+  - Active-high with internal pull-down (ESP32 only): Connect button between pin and VCC
+  - Active-high with external pull-down: Connect button between pin and VCC, add external pull-down resistor (10kΩ) between pin and GND
+- **Relays**: Connect relay modules to output pins
+- **(Optional)**: Connect ENC28J60 Ethernet module to SPI pins (Mega example only)
 
 ## Protocol Specification
 
@@ -301,8 +305,14 @@ void setup() {
   sh->addStream(scs);
 
   // Add devices with custom pin configuration
-  sh->addDevice(new Button(getPaddedPin(2), 2));
-  sh->addDevice(new Output(getPaddedPin(3), 3));
+
+  // Button examples:
+  sh->addDevice(new Button(getPaddedPin(2), 2));                 // Default: active-low, internal pull-up
+  sh->addDevice(new Button(getPaddedPin(3), 3, true, false));    // Active-low, external pull-up
+  sh->addDevice(new Button(getPaddedPin(4), 4, false, true));    // Active-high, internal pull-down (ESP32)
+  sh->addDevice(new Button(getPaddedPin(5), 5, false, false));   // Active-high, external pull-down
+
+  sh->addDevice(new Output(getPaddedPin(6), 6));
   sh->addDevice(new ServoDevice(getPaddedPin(9), 9, 0, 180));  // Servo with 0-180° range
 }
 

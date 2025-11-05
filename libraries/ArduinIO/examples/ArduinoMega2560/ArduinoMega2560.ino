@@ -47,11 +47,17 @@ void setup() {
 
   LOG(F("setup(): assign buttons"));
   // Buttons on pins 18-21 (sequential)
+  // Default: active-low buttons (normally HIGH with INPUT_PULLUP, go LOW when pressed)
   for (uint8_t i = 18; i <= 21; i++) {
     sh->addDevice(new Button(getPaddedPin(i), i));
   }
 
   // Buttons on pins 22-52 (even pins only)
+  // Button configuration options:
+  // sh->addDevice(new Button(getPaddedPin(22), 22));                // Default: active-low, internal pull-up
+  // sh->addDevice(new Button(getPaddedPin(22), 22, true, false));   // Active-low, external pull-up
+  // sh->addDevice(new Button(getPaddedPin(22), 22, false, true));   // Active-high, internal pull-down (ESP32 only)
+  // sh->addDevice(new Button(getPaddedPin(22), 22, false, false));  // Active-high, external pull-down
   for (uint8_t i = 22; i <= 52; i += 2) {
     sh->addDevice(new Button(getPaddedPin(i), i));
   }
