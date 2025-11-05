@@ -13,7 +13,7 @@
   #endif
 #endif
 
-// Helper function to convert pin number to zero-padded 3-digit string
-String getPaddedPin(uint8_t pin);
+// Helper function to convert number to zero-padded 3-digit string
+String getPaddedNumber(uint8_t number);
 
 #endif // ARDUINIO_HELPERS_H

@@ -15,7 +15,7 @@ libraries/ArduinIO/               # Main library
 ├── src/
 │   ├── ArduinIO.h                # Main include file
 │   ├── ArduinIOConfig.h          # Configuration constants
-│   ├── Helpers.h/.cpp            # Utility functions (getPaddedPin, LOG)
+│   ├── Helpers.h/.cpp            # Utility functions (getPaddedNumber, LOG)
 │   ├── Device.h/.cpp             # Abstract base class
 │   ├── Button.h/.cpp             # Button device implementation
 │   ├── Output.h/.cpp             # Output device implementation
@@ -92,9 +92,9 @@ Addresses are 3-digit zero-padded pin numbers (e.g., pin 23 → address "023").
 
 Servos are configurable at construction time with minimum and maximum angle parameters:
 ```cpp
-sh->addDevice(new ServoDevice(getPaddedPin(9), 9, 0, 180));    // Standard servo (0-180°)
-sh->addDevice(new ServoDevice(getPaddedPin(10), 10, 0, 270));  // Extended range (0-270°)
-sh->addDevice(new ServoDevice(getPaddedPin(11), 11, 45, 135)); // Restricted range (45-135°)
+sh->addDevice(new ServoDevice(getPaddedNumber(9), 9, 0, 180));    // Standard servo (0-180°)
+sh->addDevice(new ServoDevice(getPaddedNumber(10), 10, 0, 270));  // Extended range (0-270°)
+sh->addDevice(new ServoDevice(getPaddedNumber(11), 11, 45, 135)); // Restricted range (45-135°)
 ```
 
 Commands accept either:
@@ -152,18 +152,18 @@ void setup() {
 
   // Button configuration examples:
   // Default: active-low with internal pull-up (INPUT_PULLUP)
-  sh->addDevice(new Button(getPaddedPin(2), 2));
+  sh->addDevice(new Button(getPaddedNumber(2), 2));
 
   // Active-low with external pull-up resistor (INPUT)
-  sh->addDevice(new Button(getPaddedPin(3), 3, true, false));
+  sh->addDevice(new Button(getPaddedNumber(3), 3, true, false));
 
   // Active-high with internal pull-down (INPUT_PULLDOWN on ESP32)
-  sh->addDevice(new Button(getPaddedPin(4), 4, false, true));
+  sh->addDevice(new Button(getPaddedNumber(4), 4, false, true));
 
   // Active-high with external pull-down resistor (INPUT)
-  sh->addDevice(new Button(getPaddedPin(5), 5, false, false));
+  sh->addDevice(new Button(getPaddedNumber(5), 5, false, false));
 
-  sh->addDevice(new Output(getPaddedPin(6), 6));
+  sh->addDevice(new Output(getPaddedNumber(6), 6));
 }
 
 void loop() {

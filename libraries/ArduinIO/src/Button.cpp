@@ -2,6 +2,11 @@
 #include "SystemHandler.h"
 #include "Helpers.h"
 
+// Initialize static members
+Button* Button::buttonRegistry[MAX_BUTTONS] = {nullptr};
+uint8_t Button::registeredPins[MAX_BUTTONS] = {0};
+uint8_t Button::registrySize = 0;
+
 Button::Button(String address, uint8_t pin, bool activeLow, bool useInternalPull) : Device(address) {
   this->pin = pin;
   this->activeLow = activeLow;
@@ -47,9 +52,14 @@ Button::Button(String address, uint8_t pin, bool activeLow, bool useInternalPull
   buttonConfig->setFeature(ButtonConfig::kFeatureLongPress);
   buttonConfig->setFeature(ButtonConfig::kFeatureRepeatPress);
   aceButton.setButtonConfig(buttonConfig);
+
+  // Register this button instance for the static event handler
+  registerButton(pin, this);
 }
 
 Button::~Button() {
+  // Unregister this button instance
+  unregisterButton(pin);
   // Don't free buttonConfig - it's a static system singleton from getSystemButtonConfig()
 }
 
@@ -61,12 +71,59 @@ void Button::handleEvent(AceButton *b, uint8_t eventType, uint8_t buttonState) {
   char state[10];
   SystemHandler* sh = SystemHandler::getInstance();
   itoa(eventType, state, 10);
-  Device *d = sh->getDeviceByAddress(getPaddedPin(b->getId()));
-  if (d) {
-    sh->reportEvent(d, (char*)state);
+
+  // Get the Button instance from the registry using the pin number
+  Button* button = getButtonByPin(b->getId());
+  if (button) {
+    sh->reportEvent(button, (char*)state);
   }
 }
 
 String Button::getType() {
   return String("Button");
+}
+
+String Button::getState() {
+  // Return "1" if pressed, "0" if released
+  return String(aceButton.isPressedRaw() ? 1 : 0);
+}
+
+void Button::registerButton(uint8_t pin, Button* button) {
+  // Check if already registered
+  for (uint8_t i = 0; i < registrySize; i++) {
+    if (registeredPins[i] == pin) {
+      buttonRegistry[i] = button;
+      return;
+    }
+  }
+
+  // Add new entry if space available
+  if (registrySize < MAX_BUTTONS) {
+    registeredPins[registrySize] = pin;
+    buttonRegistry[registrySize] = button;
+    registrySize++;
+  }
+}
+
+void Button::unregisterButton(uint8_t pin) {
+  for (uint8_t i = 0; i < registrySize; i++) {
+    if (registeredPins[i] == pin) {
+      // Shift remaining entries down
+      for (uint8_t j = i; j < registrySize - 1; j++) {
+        registeredPins[j] = registeredPins[j + 1];
+        buttonRegistry[j] = buttonRegistry[j + 1];
+      }
+      registrySize--;
+      return;
+    }
+  }
+}
+
+Button* Button::getButtonByPin(uint8_t pin) {
+  for (uint8_t i = 0; i < registrySize; i++) {
+    if (registeredPins[i] == pin) {
+      return buttonRegistry[i];
+    }
+  }
+  return nullptr;
 }

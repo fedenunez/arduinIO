@@ -307,13 +307,13 @@ void setup() {
   // Add devices with custom pin configuration
 
   // Button examples:
-  sh->addDevice(new Button(getPaddedPin(2), 2));                 // Default: active-low, internal pull-up
-  sh->addDevice(new Button(getPaddedPin(3), 3, true, false));    // Active-low, external pull-up
-  sh->addDevice(new Button(getPaddedPin(4), 4, false, true));    // Active-high, internal pull-down (ESP32)
-  sh->addDevice(new Button(getPaddedPin(5), 5, false, false));   // Active-high, external pull-down
+  sh->addDevice(new Button(getPaddedNumber(2), 2));                 // Default: active-low, internal pull-up
+  sh->addDevice(new Button(getPaddedNumber(3), 3, true, false));    // Active-low, external pull-up
+  sh->addDevice(new Button(getPaddedNumber(4), 4, false, true));    // Active-high, internal pull-down (ESP32)
+  sh->addDevice(new Button(getPaddedNumber(5), 5, false, false));   // Active-high, external pull-down
 
-  sh->addDevice(new Output(getPaddedPin(6), 6));
-  sh->addDevice(new ServoDevice(getPaddedPin(9), 9, 0, 180));  // Servo with 0-180° range
+  sh->addDevice(new Output(getPaddedNumber(6), 6));
+  sh->addDevice(new ServoDevice(getPaddedNumber(9), 9, 0, 180));  // Servo with 0-180° range
 }
 
 void loop() {
@@ -355,7 +355,7 @@ void setup() {
   SystemHandler* sh = SystemHandler::getInstance();
 
   sh->addStream(new StreamClientSession(&Serial));
-  sh->addDevice(new Sensor(getPaddedPin(A0), A0));
+  sh->addDevice(new Sensor(getPaddedNumber(A0), A0));
 }
 ```
 

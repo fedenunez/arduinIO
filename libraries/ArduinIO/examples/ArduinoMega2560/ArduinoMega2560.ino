@@ -49,32 +49,32 @@ void setup() {
   // Buttons on pins 18-21 (sequential)
   // Default: active-low buttons (normally HIGH with INPUT_PULLUP, go LOW when pressed)
   for (uint8_t i = 18; i <= 21; i++) {
-    sh->addDevice(new Button(getPaddedPin(i), i));
+    sh->addDevice(new Button(getPaddedNumber(i), i));
   }
 
   // Buttons on pins 22-52 (even pins only)
   // Button configuration options:
-  // sh->addDevice(new Button(getPaddedPin(22), 22));                // Default: active-low, internal pull-up
-  // sh->addDevice(new Button(getPaddedPin(22), 22, true, false));   // Active-low, external pull-up
-  // sh->addDevice(new Button(getPaddedPin(22), 22, false, true));   // Active-high, internal pull-down (ESP32 only)
-  // sh->addDevice(new Button(getPaddedPin(22), 22, false, false));  // Active-high, external pull-down
+  // sh->addDevice(new Button(getPaddedNumber(22), 22));                // Default: active-low, internal pull-up
+  // sh->addDevice(new Button(getPaddedNumber(22), 22, true, false));   // Active-low, external pull-up
+  // sh->addDevice(new Button(getPaddedNumber(22), 22, false, true));   // Active-high, internal pull-down (ESP32 only)
+  // sh->addDevice(new Button(getPaddedNumber(22), 22, false, false));  // Active-high, external pull-down
   for (uint8_t i = 22; i <= 52; i += 2) {
-    sh->addDevice(new Button(getPaddedPin(i), i));
+    sh->addDevice(new Button(getPaddedNumber(i), i));
   }
 
   LOG(F("setup(): assign outputs"));
   // Outputs on pins 23-49 (odd pins only)
   for (uint8_t i = 23; i <= 49; i += 2) {
-    sh->addDevice(new Output(getPaddedPin(i), i));
+    sh->addDevice(new Output(getPaddedNumber(i), i));
   }
 
   // Optional: Add servos (requires PWM-capable pins)
   // Uncomment to enable servo support
   // LOG(F("setup(): assign servos"));
-  // sh->addDevice(new ServoDevice(getPaddedPin(9), 9, 0, 180));    // Standard servo (0-180°)
-  // sh->addDevice(new ServoDevice(getPaddedPin(10), 10, 0, 180));  // Standard servo (0-180°)
-  // sh->addDevice(new ServoDevice(getPaddedPin(11), 11, 0, 270));  // Extended range servo (0-270°)
-  // sh->addDevice(new ServoDevice(getPaddedPin(12), 12, 45, 135)); // Restricted range (45-135°)
+  // sh->addDevice(new ServoDevice(getPaddedNumber(9), 9, 0, 180));    // Standard servo (0-180°)
+  // sh->addDevice(new ServoDevice(getPaddedNumber(10), 10, 0, 180));  // Standard servo (0-180°)
+  // sh->addDevice(new ServoDevice(getPaddedNumber(11), 11, 0, 270));  // Extended range servo (0-270°)
+  // sh->addDevice(new ServoDevice(getPaddedNumber(12), 12, 45, 135)); // Restricted range (45-135°)
 
 #ifdef ETHERNET_ENABLED
   LOG("Initializing ethernet");

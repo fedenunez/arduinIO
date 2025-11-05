@@ -1,14 +1,14 @@
 #include "Helpers.h"
 
-String getPaddedPin(uint8_t pin) {
+String getPaddedNumber(uint8_t number) {
   String res;
-  if (pin < 100) {
+  if (number < 100) {
     res = "0";
   }
-  if (pin < 10) {
+  if (number < 10) {
     res += "0";
   }
-  char pinAscii[3];
-  res += String(itoa(pin, pinAscii, 10));
+  char numAscii[3];
+  res += String(itoa(number, numAscii, 10));
   return res;
 }

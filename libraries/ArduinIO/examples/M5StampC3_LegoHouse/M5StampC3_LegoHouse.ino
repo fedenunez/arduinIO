@@ -72,27 +72,27 @@ void setup() {
   // Add buttons on specific pins
   // Using external pull-up resistors (10kΩ between pin and VCC)
   LOG(F("setup(): assign buttons"));
-  sh->addDevice(new Button(getPaddedPin(0), 0, false, true)); // Active-high, internal pull-down
-  sh->addDevice(new Button(getPaddedPin(1), 1, false, false)); // Active-low, external pull-up
+  sh->addDevice(new Button(getPaddedNumber(20), 0, false, true)); // Active-high, internal pull-down
+  sh->addDevice(new Button(getPaddedNumber(21), 1, false, false)); // Active-low, external pull-up
 
   // Add outputs on specific pins
   LOG(F("setup(): assign outputs"));
-  sh->addDevice(new Output(getPaddedPin(9), 9)); //rele1
-  sh->addDevice(new Output(getPaddedPin(8), 8)); //rele2
-  sh->addDevice(new Output(getPaddedPin(7), 7)); //rele3
-  sh->addDevice(new Output(getPaddedPin(6), 6)); //rele4
-  sh->addDevice(new Output(getPaddedPin(5), 5)); //rele5
-  sh->addDevice(new Output(getPaddedPin(4), 4)); //rele6
-  sh->addDevice(new Output(getPaddedPin(18), 18)); //rele7
-  sh->addDevice(new Output(getPaddedPin(19), 19)); //rele8
-  //sh->addDevice(new Output(getPaddedPin(8), 8));
-  //sh->addDevice(new Output(getPaddedPin(10), 10));
-  //sh->addDevice(new Output(getPaddedPin(1), 1));
-  //sh->addDevice(new Output(getPaddedPin(0), 0));
+  sh->addDevice(new Output(getPaddedNumber(1), 9)); //rele1
+  sh->addDevice(new Output(getPaddedNumber(2), 8)); //rele2
+  sh->addDevice(new Output(getPaddedNumber(3), 7)); //rele3
+  sh->addDevice(new Output(getPaddedNumber(4), 6)); //rele4
+  sh->addDevice(new Output(getPaddedNumber(5), 5)); //rele5
+  sh->addDevice(new Output(getPaddedNumber(6), 4)); //rele6
+  sh->addDevice(new Output(getPaddedNumber(7), 18)); //rele7
+  sh->addDevice(new Output(getPaddedNumber(8), 19)); //rele8
+  //sh->addDevice(new Output(getPaddedNumber(8), 8));
+  //sh->addDevice(new Output(getPaddedNumber(10), 10));
+  //sh->addDevice(new Output(getPaddedNumber(1), 1));
+  //sh->addDevice(new Output(getPaddedNumber(0), 0));
 
   // Add servo on pin 9
   LOG(F("setup(): assign servos"));
-  sh->addDevice(new ServoDevice(getPaddedPin(10), 10, 0, 180));  // Standard servo (0-180°)
+  sh->addDevice(new ServoDevice(getPaddedNumber(10), 10, 0, 120));  // Standard servo (0-120°)
 
   LOG(F("setup(): end"));
 }

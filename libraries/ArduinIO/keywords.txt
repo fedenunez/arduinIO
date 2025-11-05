@@ -32,7 +32,7 @@ processTelegram	KEYWORD2
 check	KEYWORD2
 readTelegram	KEYWORD2
 writeTelegram	KEYWORD2
-getPaddedPin	KEYWORD2
+getPaddedNumber	KEYWORD2
 
 #######################################
 # Constants (LITERAL1)
