@@ -5,10 +5,11 @@
   microcontroller with custom pin assignments and FastLED status indicator.
 
   Pin Configuration:
-  - Buttons: pins 18, 19 (with external 10kΩ pull-up resistors to VCC)
-  - Outputs: pins 0, 1, 4-8, 10
-  - Servo: pin 9 (0-180°)
-  - LED: pin 2 (SK6812)
+  - Buttons: pins 0, 1 (GPIO 0, 1 with pull resistors)
+  - Outputs: pins 4-8, 18-19
+  - Servo: pin 10 (0-180°)
+  - LED Dimmer: pin 3 (PWM for analog LED dimming)
+  - Status LED: pin 2 (SK6812 addressable LED)
 
   Features:
   - FastLED rainbow status indicator
@@ -90,9 +91,16 @@ void setup() {
   //sh->addDevice(new Output(getPaddedNumber(1), 1));
   //sh->addDevice(new Output(getPaddedNumber(0), 0));
 
-  // Add servo on pin 9
+  // Add servo on pin 10
   LOG(F("setup(): assign servos"));
-  sh->addDevice(new ServoDevice(getPaddedNumber(10), 10, 0, 120));  // Standard servo (0-120°)
+  sh->addDevice(new ServoDevice(getPaddedNumber(10), 10, 0, 180));  // Standard servo (0-180°)
+
+  // Add LED dimmer on GPIO3 (PWM-capable pin)
+  // Hardware: Connect LED with 100Ω resistor in series to GPIO3
+  // Circuit: GPIO3 ---[100Ω]---[LED anode(+)]---[LED cathode(-)]--- GND
+  // For higher power LEDs, use a MOSFET driver circuit
+  LOG(F("setup(): assign LED dimmers"));
+  sh->addDevice(new LedDimmer(getPaddedNumber(50), 3));  // LED dimmer address 050, GPIO pin 3
 
   LOG(F("setup(): end"));
 }

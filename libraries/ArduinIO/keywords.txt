@@ -10,6 +10,8 @@ ArduinIO	KEYWORD1
 Device	KEYWORD1
 Button	KEYWORD1
 Output	KEYWORD1
+ServoDevice	KEYWORD1
+LedDimmer	KEYWORD1
 SystemHandler	KEYWORD1
 StreamClientSession	KEYWORD1
 

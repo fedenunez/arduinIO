@@ -4,10 +4,11 @@ A reusable Arduino library for building intelligent I/O controllers that provide
 
 ## Features
 
-- **Multi-device Support**: Control up to 42 devices (buttons, outputs, and servos)
+- **Multi-device Support**: Control up to 42 devices (buttons, outputs, servos, and LED dimmers)
 - **Multiple Communication Channels**: Serial (RS232) and Ethernet (TCP/IP)
 - **Event-driven Button Handling**: Click, double-click, long press, and repeat press detection
 - **Servo Motor Control**: Configurable angle range (180°, 270°, etc.) with smooth positioning
+- **LED Dimming**: PWM-based analog LED dimming (0-100% brightness)
 - **State Persistence**: Outputs and servos remember their last state through power cycles (EEPROM)
 - **Text-based Protocol**: Human-readable commands for easy debugging and integration
 - **BeoLiving Intelligence Integration**: Lua driver included for seamless integration
@@ -47,6 +48,17 @@ The library works with any Arduino board with sufficient I/O pins. Two example c
 - **Built-in LED**: Pin 2 (SK6812)
 
 Each device is identified by its 3-digit zero-padded pin number (e.g., pin 23 = address "023").
+
+### GPIO Current Specifications
+
+**ESP32 GPIO pins**:
+- Maximum safe current per pin: **40 mA**
+- Maximum combined current (all GPIOs): **200-400 mA**
+- For LEDs requiring >40mA, use MOSFET driver circuit
+
+**Arduino Mega 2560 GPIO pins**:
+- Maximum current per pin: **40 mA** (per Atmel datasheet)
+- Maximum combined current: **200 mA**
 
 ## Software Dependencies
 
@@ -109,6 +121,11 @@ Install via Arduino Library Manager:
   - Active-high with internal pull-down (ESP32 only): Connect button between pin and VCC
   - Active-high with external pull-down: Connect button between pin and VCC, add external pull-down resistor (10kΩ) between pin and GND
 - **Relays**: Connect relay modules to output pins
+- **LED Dimmers**:
+  - **Small LEDs (<40mA)**: Connect LED with current-limiting resistor (typically 100Ω) to PWM-capable pin
+    - Circuit: `GPIO Pin ---[100Ω]---[LED+]---[LED-]--- GND`
+  - **High-power LEDs or strips**: Use N-channel MOSFET (e.g., IRLZ44N, 2N7000) between GPIO and LED
+    - Circuit: GPIO controls MOSFET gate, LED connects between external power and MOSFET drain
 - **(Optional)**: Connect ENC28J60 Ethernet module to SPI pins (Mega example only)
 
 ## Protocol Specification
@@ -119,7 +136,7 @@ The controller uses a text-based protocol with `\r\n` line terminators.
 
 | Command | Format | Description | Example |
 |---------|--------|-------------|---------|
-| Device Command | `D:address:value` | Send command to device | `D:023:1` (turn on output 023)<br>`D:009:090` (set servo 009 to 90°)<br>`D:009:P050` (set servo to 50%) |
+| Device Command | `D:address:value` | Send command to device | `D:023:1` (turn on output 023)<br>`D:009:090` (set servo 009 to 90°)<br>`D:009:P050` (set servo to 50%)<br>`D:050:75` (set LED dimmer to 75%) |
 | Query All States | `?:ALL` | Request state of all devices | `?:ALL` |
 | Query Resources | `?:LIST` | Request list of all devices (for discovery) | `?:LIST` |
 | Query Device | `?:address` | Request state of specific device | `?:023` |
@@ -128,9 +145,9 @@ The controller uses a text-based protocol with `\r\n` line terminators.
 
 | Response | Format | Description | Example |
 |----------|--------|-------------|---------|
-| State | `S:address:state` | Device state response | `S:023:1` (output 023 is ON)<br>`S:009:090:050` (servo 009 at 90°/50%) |
-| Resource | `R:address:type` | Resource info (device discovery) | `R:023:Output`<br>`R:009:Servo` |
-| Event | `!:address:event` | Event notification | `!:022:0` (button 022 pressed)<br>`!:009:090:050` (servo 009 moved to 90°/50%) |
+| State | `S:address:state` | Device state response | `S:023:1` (output 023 is ON)<br>`S:009:090:050` (servo 009 at 90°/50%)<br>`S:050:75` (LED dimmer 050 at 75%) |
+| Resource | `R:address:type` | Resource info (device discovery) | `R:023:Output`<br>`R:009:Servo`<br>`R:050:LedDimmer` |
+| Event | `!:address:event` | Event notification | `!:022:0` (button 022 pressed)<br>`!:009:090:050` (servo 009 moved to 90°/50%)<br>`!:050:75` (LED dimmer changed to 75%) |
 | Error | `E:error_message` | Error message | `E:DEVICE_NOT_FOUND:D:099:1` |
 
 ### Button Event Codes
@@ -232,6 +249,7 @@ Device states are automatically saved to EEPROM and restored on power-up:
   - **Button**: Input device with event detection
   - **Output**: Digital output with state persistence
   - **ServoDevice**: Servo motor control with configurable angle range and state persistence
+  - **LedDimmer**: PWM-based LED dimmer (0-100% brightness control)
 - **StreamClientSession**: Protocol handler for any Stream (Serial, Ethernet)
 
 ### Design Patterns
@@ -312,8 +330,9 @@ void setup() {
   sh->addDevice(new Button(getPaddedNumber(4), 4, false, true));    // Active-high, internal pull-down (ESP32)
   sh->addDevice(new Button(getPaddedNumber(5), 5, false, false));   // Active-high, external pull-down
 
-  sh->addDevice(new Output(getPaddedNumber(6), 6));
-  sh->addDevice(new ServoDevice(getPaddedNumber(9), 9, 0, 180));  // Servo with 0-180° range
+  sh->addDevice(new Output(getPaddedNumber(6), 6));                 // Digital output (relay)
+  sh->addDevice(new ServoDevice(getPaddedNumber(9), 9, 0, 180));    // Servo with 0-180° range
+  sh->addDevice(new LedDimmer(getPaddedNumber(50), 3));             // LED dimmer on GPIO3
 }
 
 void loop() {
@@ -368,6 +387,8 @@ The library is organized into modular components:
 - **Device.h/.cpp** - Abstract base class for devices
 - **Button.h/.cpp** - Button device implementation
 - **Output.h/.cpp** - Output device implementation
+- **Servo.h/.cpp** - Servo device implementation
+- **LedDimmer.h/.cpp** - LED dimmer implementation
 - **SystemHandler.h/.cpp** - Central coordinator singleton
 - **StreamClientSession.h/.cpp** - Protocol handler
 - **Helpers.h/.cpp** - Utility functions
@@ -387,6 +408,19 @@ Connect via serial terminal and test each component:
 D:023:1    # Turn on
 D:023:0    # Turn off
 ?:023      # Verify state
+
+# Test LED dimmer
+D:050:0    # Off (0% brightness)
+D:050:25   # 25% brightness
+D:050:50   # 50% brightness
+D:050:100  # Full brightness (100%)
+?:050      # Verify current brightness
+
+# Test servo
+D:009:000  # Move to 0°
+D:009:090  # Move to 90°
+D:009:P050 # Move to 50% of configured range
+?:009      # Verify position
 
 # Test persistence
 D:025:1    # Turn on output 025
