@@ -91,9 +91,19 @@ void setup() {
   //sh->addDevice(new Output(getPaddedNumber(1), 1));
   //sh->addDevice(new Output(getPaddedNumber(0), 0));
 
-  // Add servo on pin 10
+  // Add continuous rotation servo on pin 10
+  // IMPORTANT: Continuous rotation servos control SPEED and DIRECTION, not position!
+  // - Value 0: Full speed reverse (counter-clockwise)
+  // - Value 90: Stop (may need calibration, could be 88-92)
+  // - Value 180: Full speed forward (clockwise)
+  // Power requirements:
+  // - Use external 5V power supply (servo draws up to 500mA)
+  // - Connect: Servo VCC -> External 5V, Servo GND -> Common GND, Servo Signal -> GPIO10
   LOG(F("setup(): assign servos"));
-  sh->addDevice(new ServoDevice(getPaddedNumber(10), 10, 0, 180));  // Standard servo (0-180°)
+  sh->addDevice(new ContinuousServo(getPaddedNumber(10), 10, 90));  // Continuous rotation servo
+
+  // If you have a POSITIONAL servo (standard SG90), use ServoDevice instead:
+  // sh->addDevice(new ServoDevice(getPaddedNumber(10), 10, 0, 180));  // Standard servo (0-180°)
 
   // Add LED dimmer on GPIO3 (PWM-capable pin)
   // Hardware: Connect LED with 100Ω resistor in series to GPIO3

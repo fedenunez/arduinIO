@@ -215,7 +215,7 @@ The included Lua driver (`BeoLivingIntelligenceDriver/bliArduinioDriver.lua`) pr
 The driver supports automatic resource discovery:
 - Click the "Load System" button in BeoLiving Intelligence interface
 - Driver sends `?:LIST` command to Arduino
-- All buttons and outputs are automatically added to the system
+- All buttons, outputs, servos, and LED dimmers are automatically added to the system
 - No manual configuration required!
 
 ### Resource Types
@@ -225,6 +225,10 @@ The driver supports automatic resource discovery:
   - Level 0 = OFF (Arduino state "1")
   - Level 100 = ON (Arduino state "0")
   - **Note**: Inverted logic for historical reasons
+- **LedDimmer** (DIMMER): PWM LED dimmers mapped as dimmable lights
+  - Level 0-100% controlled directly (0 = off, 100 = full brightness)
+  - Real-time brightness control with smooth dimming
+  - Natural dimming behavior (no inverted logic)
 - **shade** (SHADE): Servos mapped as motorized shades
   - Level 0-100% controlled via percentage protocol (P000-P100)
   - Arduino converts percentage to angle based on configured min/max range
@@ -278,6 +282,43 @@ Device states are automatically saved to EEPROM and restored on power-up:
 
 1. Check button is connected to correct pin (even numbers 22-52)
 2. Verify pull-up/pull-down resistor configuration
+
+### Servo Motor Issues
+
+**Servo spins continuously instead of moving to angles:**
+
+This is the most common issue with SG90 servos on ESP32. Causes:
+
+1. **Power supply problem** (most common):
+   - SG90 draws up to 500mA under load
+   - ESP32 GPIO can only provide ~40mA
+   - **Solution**: Use external 5V power supply
+     ```
+     External 5V PSU (+) -> Servo VCC (red wire)
+     Common GND          -> Servo GND (brown wire) + ESP32 GND
+     ESP32 GPIO10        -> Servo Signal (orange wire)
+     ```
+
+2. **Wrong servo type**:
+   - You may have a **continuous rotation servo** (modified SG90)
+   - These servos control speed/direction, not angle
+   - **Solution**: Get a standard SG90 servo (not continuous rotation)
+
+3. **PWM configuration** (fixed in v1.1):
+   - ESP32 requires explicit pulse width configuration
+   - Library now uses: 50Hz frequency, 500-2400µs pulse width
+   - **Solution**: Update to latest library version
+
+4. **Insufficient current**:
+   - Servo jitters or resets ESP32
+   - **Solution**: Add 100-470µF capacitor across servo power pins
+
+**Testing servo:**
+```bash
+D:010:090  # Should move to 90° (center)
+D:010:000  # Should move to 0° (minimum)
+D:010:180  # Should move to 180° (maximum)
+```
 3. Test with `?:ALL` to see if button appears
 4. Press button and watch for `!:address:event` messages
 

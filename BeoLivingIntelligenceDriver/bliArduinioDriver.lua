@@ -1,7 +1,7 @@
 driver_label = "ArduinIO"
-driver_help= "Driver for ArduinIO Devices"
+driver_help= "Driver for ArduinIO Devices: Buttons, Outputs, Servos, and LED Dimmers"
 driver_has_resource_test= true
-driver_load_system_help = "Loads all available buttons and outputs from the ArduinIO controller."
+driver_load_system_help = "Loads all available buttons, outputs, servos, and LED dimmers from the ArduinIO controller."
 
 driver_channels= {
   rs232( "RS232", "rs232", "RS232 channel", "Direct connection through RS232",{
@@ -32,6 +32,18 @@ resource_types= {
     },
     states= {  numericArgument("LEVEL", 0, 0, 100) }
   },
+  ["LedDimmer"]= {
+    standardResourceType= "DIMMER",
+    address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
+    commands= {
+      SET= {
+        context_help= "Set the LED brightness.",
+        arguments= { numericArgument("LEVEL", 0, 0, 100,
+        { context_help= "The brightness level (percentage, 0=off, 100=full)" } )          }},
+      ["_SYNC"] = {}
+    },
+    states= {  numericArgument("LEVEL", 0, 0, 100) }
+  },
   ["shade"]= {
     standardResourceType= "SHADE",
     address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
@@ -56,6 +68,10 @@ end
 
 local function isServoState(command,address)
   return (command == "!" or command == "S") and readResource("shade", address)
+end
+
+local function isLedDimmerState(command,address)
+  return (command == "!" or command == "S") and readResource("LedDimmer", address)
 end 
 
 
@@ -70,6 +86,16 @@ function executeCommand(command, resource, commandArgs)
       else
         channel.write('D:'..resource.address..':0\r\n')
       end
+    elseif command == '_SYNC' then
+      channel.write('?:ALL\r\n')
+    end
+
+  elseif resource.typeId == 'LedDimmer' then
+    if command == "SET" then
+      local level = commandArgs['LEVEL']
+      -- Send brightness directly to Arduino (0-100)
+      channel.write('D:'..resource.address..':'..level..'\r\n')
+      Trace('LedDimmer command: D:'..resource.address..':'..level, false)
     elseif command == '_SYNC' then
       channel.write('?:ALL\r\n')
     end
@@ -108,6 +134,18 @@ local function processMessage(msg)
           setResourceState("Light",address, {LEVEL=100})
         else
           setResourceState("Light",address, {LEVEL=0})
+        end
+
+      elseif isLedDimmerState(command, address) then
+        -- LedDimmer state format is just the brightness percentage (0-100)
+        local brightnessStr = msg:sub(7)  -- Get everything after "S:NNN:" or "!:NNN:"
+        local brightness = tonumber(brightnessStr)
+
+        if brightness then
+          setResourceState("LedDimmer", address, {LEVEL=brightness})
+          Trace("LedDimmer state: " .. address .. " brightness=" .. brightness, false)
+        else
+          Error("Invalid LED dimmer brightness in message: " .. msg)
         end
 
       elseif isServoState(command, address) then
@@ -220,6 +258,8 @@ function requestResources()
           resourceType = "BUTTON"
         elseif deviceType == "Servo" then
           resourceType = "shade"
+        elseif deviceType == "LedDimmer" then
+          resourceType = "LedDimmer"
         end
 
         -- Create discovered resource entry

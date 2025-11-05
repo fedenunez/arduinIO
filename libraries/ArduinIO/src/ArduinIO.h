@@ -9,6 +9,7 @@
   - Button: Input device with event detection (click, double-click, long press, repeat)
   - Output: Digital output (relay) with EEPROM state persistence
   - ServoDevice: Servo motor control with configurable angle range (0-180/270/etc)
+  - ContinuousServo: Continuous rotation servo control (speed and direction)
   - LedDimmer: PWM-based LED dimmer control (0-100%)
   - SystemHandler: Singleton coordinator managing devices and streams
   - StreamClientSession: Protocol handler for any Arduino Stream
@@ -18,6 +19,7 @@
     D:address:value - Send command to device
       Output: D:023:1 (turn on output 023)
       Servo: D:009:090 (set servo 009 to 90°) or D:009:P050 (set to 50%)
+      ContinuousServo: D:010:090 (stop), D:010:000 (full reverse), D:010:180 (full forward)
       LedDimmer: D:050:75 (set LED dimmer 050 to 75% brightness)
     ?:ALL - Query all device states
     ?:LIST - Query all device resources (for discovery)
@@ -51,6 +53,7 @@
 #include "Button.h"
 #include "Output.h"
 #include "Servo.h"
+#include "ContinuousServo.h"
 #include "LedDimmer.h"
 #include "SystemHandler.h"
 

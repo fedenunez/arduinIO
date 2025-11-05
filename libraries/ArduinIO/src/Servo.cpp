@@ -41,8 +41,18 @@ ServoDevice::ServoDevice(String address, uint8_t pin, uint16_t minAngle, uint16_
   // Ensure EEPROM is initialized (ESP platforms only)
   ensureEEPROMInitialized();
 
-  // Attach servo to pin
+  // Attach servo to pin with proper PWM configuration
+  // For SG90 and most standard servos:
+  // - PWM frequency: 50Hz (standard for servos)
+  // - Pulse width range: 500-2400 microseconds (for 0-180° range)
+#if defined(ESP32)
+  // ESP32Servo library requires explicit pulse width range
+  servo.setPeriodHertz(50);    // Standard 50Hz for servo
+  servo.attach(pin, 500, 2400); // Pulse width in microseconds (min, max)
+#else
+  // Standard Arduino Servo library uses default values
   servo.attach(pin);
+#endif
 
   // Restore angle from EEPROM
   // We store angle as 2 bytes: high byte at addr, low byte at addr+1
