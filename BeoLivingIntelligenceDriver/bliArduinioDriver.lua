@@ -26,14 +26,15 @@ resource_types= {
     address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
     commands= {
       SET= {
+        code= "SET",
         context_help= "Set GPIO value.",
         arguments= { boolArgument("VALUE", false) }},
       TOGGLE= {
-        context_help= "Toggle current GPIO value." },
-      ["_SYNC"] = {}
+        code= "TOGGLE",
+        context_help= "Toggle current GPIO value." }
     },
     events= {},
-    states= { enumArgument("STATE", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, 0) }
+    states= { enumArgument("STATE", {0, 1}, 0) }
   },
   ["ALARM_SENSOR"]= {
     standardResourceType= "ALARM_SENSOR",
@@ -50,8 +51,7 @@ resource_types= {
         code= "SET",
         context_help= "Set the light level (non-dimmable: 0=OFF, >0=ON).",
         arguments= { numericArgument("LEVEL", 0, 0, 100,
-        { context_help= "The level of the light (percentage)" } )          }},
-      ["_SYNC"] = {}
+        { context_help= "The level of the light (percentage)" } )          }}
     },
     states= {  numericArgument("LEVEL", 0, 0, 100) }
   },
@@ -63,8 +63,7 @@ resource_types= {
         code= "SET",
         context_help= "Set the LED brightness.",
         arguments= { numericArgument("LEVEL", 0, 0, 100,
-        { context_help= "The brightness level (percentage, 0=off, 100=full)" } )          }},
-      ["_SYNC"] = {}
+        { context_help= "The brightness level (percentage, 0=off, 100=full)" } )          }}
     },
     states= {  numericArgument("LEVEL", 0, 0, 100) }
   },
@@ -85,8 +84,7 @@ resource_types= {
         context_help= "Fully close the shade (0%)." },
       STOP= {
         code= "STOP",
-        context_help= "Stop shade movement at current position." },
-      ["_SYNC"] = {}
+        context_help= "Stop shade movement at current position." }
     },
     states= {  numericArgument("LEVEL", 0, 0, 100) }
   }
@@ -142,11 +140,6 @@ local function isLedDimmerState(command, address)
 end 
 
 
--- Helper function to send query all command
-local function sendSyncCommand()
-  channel.write('?:ALL\r\n')
-end
-
 -- Helper function to send device command
 local function sendDeviceCommand(address, value)
   channel.write('D:'..address..':'..value..'\r\n')
@@ -164,14 +157,21 @@ local function executeGpioCommand(command, resource, commandArgs)
       Trace('GPIO SET: VALUE='..tostring(value)..' -> D:'..resource.address..':'..arduinoValue, false)
     end
   elseif command == "TOGGLE" then
-    -- Toggle based on current state
-    local currentState = resource.states['STATE']
-    -- STATE: 0=OFF, 1=ON; send opposite Arduino value (inverted)
+    -- Toggle based on current state - must read fresh state from resource
+    local currentResource = readResource("GPIO", resource.address)
+    local currentState = 0  -- Default to OFF if not found
+
+    if currentResource and currentResource.states and currentResource.states.STATE then
+      -- Convert state to number (may be stored as string)
+      currentState = tonumber(currentResource.states.STATE) or 0
+    end
+
+    -- STATE: 0=OFF, 1=ON; Arduino uses inverted logic: 0=ON, 1=OFF
+    -- If currently OFF (STATE=0), turn ON (send '0')
+    -- If currently ON (STATE=1), turn OFF (send '1')
     local arduinoValue = (currentState == 0) and '0' or '1'
     sendDeviceCommand(resource.address, arduinoValue)
-    Trace('GPIO TOGGLE: STATE='..currentState..' -> D:'..resource.address..':'..arduinoValue, false)
-  elseif command == '_SYNC' then
-    sendSyncCommand()
+    Trace('GPIO TOGGLE: STATE='..tostring(currentState)..' -> D:'..resource.address..':'..arduinoValue, false)
   end
 end
 
@@ -186,8 +186,6 @@ local function executeLightCommand(command, resource, commandArgs)
     else
       sendDeviceCommand(resource.address, '0')
     end
-  elseif command == '_SYNC' then
-    sendSyncCommand()
   end
 end
 
@@ -197,8 +195,6 @@ local function executeLedDimmerCommand(command, resource, commandArgs)
     local level = commandArgs['LEVEL']
     sendDeviceCommand(resource.address, level)
     Trace('LedDimmer command: D:'..resource.address..':'..level, false)
-  elseif command == '_SYNC' then
-    sendSyncCommand()
   end
 end
 
@@ -218,8 +214,6 @@ local function executeShadeCommand(command, resource, commandArgs)
   elseif command == "STOP" then
     channel.write('?:'..resource.address..'\r\n')
     Trace('Servo STOP (query): ?:'..resource.address, false)
-  elseif command == '_SYNC' then
-    sendSyncCommand()
   end
 end
 

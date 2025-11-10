@@ -51,7 +51,11 @@ BeoLivingIntelligenceDriver/      # Lua driver for BLI integration
     - With external pull-down: `INPUT`
 - `Output`: Digital output (relay) with EEPROM state persistence to survive reboots
 - `ServoDevice`: Servo motor control with configurable angle range and EEPROM state persistence
-- Location: `libraries/ArduinIO/src/Device.h/.cpp`, `Button.h/.cpp`, `Output.h/.cpp`, `Servo.h/.cpp`
+- `LedDimmer`: PWM-based LED dimmer with smooth fade transitions
+  - Configurable fade time (default 200ms)
+  - Interruptible transitions - new commands interrupt ongoing fades
+  - Linear interpolation for smooth brightness changes
+- Location: `libraries/ArduinIO/src/Device.h/.cpp`, `Button.h/.cpp`, `Output.h/.cpp`, `Servo.h/.cpp`, `LedDimmer.h/.cpp`
 
 **StreamClientSession**: Protocol handler wrapping any Stream (Serial, EthernetClient). Implements circular buffer for telegram parsing and formatting.
 - Location: `libraries/ArduinIO/src/StreamClientSession.h/.cpp`
@@ -222,6 +226,16 @@ void setup() {
   sh->addDevice(new Button(getPaddedNumber(5), 5, false, false));
 
   sh->addDevice(new Output(getPaddedNumber(6), 6));
+
+  // LedDimmer configuration examples:
+  // Default fade time (200ms)
+  sh->addDevice(new LedDimmer(getPaddedNumber(9), 9));
+
+  // Custom fade time (500ms for slower transitions)
+  sh->addDevice(new LedDimmer(getPaddedNumber(10), 10, 500));
+
+  // Instant transition (0ms - no fade)
+  sh->addDevice(new LedDimmer(getPaddedNumber(11), 11, 0));
 }
 
 void loop() {
@@ -270,6 +284,8 @@ Press physical buttons to see event notifications: `!:022:0` (pressed), `!:022:1
 - **Ethernet connection lifecycle**: Each Ethernet client gets its own StreamClientSession, added/removed dynamically as clients connect/disconnect. Memory is properly freed when clients disconnect.
 
 - **EEPROM state persistence**: Outputs use `EEPROM.update()` instead of `EEPROM.write()` to minimize wear. Value `EEPROM_STATE_ON (201)` indicates ON, `0` indicates OFF. The pin number is used as the EEPROM address.
+
+- **LedDimmer fade transitions**: Implements smooth, interruptible brightness changes using linear interpolation in the `check()` method. When a new brightness command is received, it immediately interrupts any ongoing fade and starts a new transition from the current brightness to the new target. The fade uses `millis()` for timing and updates PWM output continuously until the target is reached. This provides smooth visual transitions without blocking code execution.
 
 - **Modular file structure**: Each class has its own `.h` and `.cpp` file. The main `ArduinIO.h` includes all components. Configuration constants are in `ArduinIOConfig.h`.
 
