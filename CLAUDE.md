@@ -119,12 +119,70 @@ percentage = ((angle - minAngle) * 100) / (maxAngle - minAngle)
 
 The `BeoLivingIntelligenceDriver/bliArduinioDriver.lua` file is a Lua driver that connects BeoLiving Intelligence to the Arduino. It:
 - Supports both RS232 (9600 baud) and TCP (port 23, Ethernet) channels
-- Maps Arduino devices to BeoLiving resource types:
-  - `Button` → `BUTTON` (events: PRESS, HOLD, RELEASE)
-  - `Output` → `Light` (DIMMER with inverted logic: Arduino "0" = BLI LEVEL 100)
-  - `Servo` → `shade` (SHADE using percentage protocol: BLI sends P050 format, Arduino converts to angle based on configured min/max)
+- Maps Arduino devices to BeoLiving resource types with **multiple mapping options**:
+  - `Button` → `BUTTON`, `GPIO`, or `ALARM_SENSOR` (user selectable)
+  - `Output` → `Light` (DIMMER) or `GPIO` (user selectable)
+  - `Servo` → `shade` (SHADE using percentage protocol)
+  - `LedDimmer` → `LedDimmer` (DIMMER)
 - Translates between BeoLiving commands and Arduino telegrams
-- **Resource discovery**: Implements `requestResources()` function that sends `?:LIST` command to automatically discover all devices
+- **Resource discovery**: Implements `requestResources()` function that sends `?:LIST` command and creates **multiple resource candidates** per device (all possible types) so users can choose which mapping to use
+
+### BLI Driver Development - Critical Standards
+
+**⚠️ NEVER HALLUCINATE - These rules are MANDATORY:**
+
+1. **Standard Resource Types (SRT) are Strict Contracts**
+   - Every SRT is defined in `/home/fede/repos/arduinIO/doc/Resources.org`
+   - Mandatory fields marked with `(M)` MUST be implemented
+   - Custom commands/events/states MUST start with underscore (`_CUSTOM`)
+   - Standard commands/events MUST NOT have underscore prefix
+
+2. **Command Definition Requirements**
+   - Every command MUST have `code` field matching the command name:
+     ```lua
+     SET= {
+       code= "SET",  -- MANDATORY
+       context_help= "...",
+       arguments= { ... }
+     }
+     ```
+
+3. **Argument Type Strictness**
+   - `STATE` for GPIO/BUTTON/ALARM_SENSOR = `enumArgument({0,1,2,...}, default)` NOT `numericArgument`
+   - `VALUE` for GPIO SET = `boolArgument("VALUE", false)`
+   - `LEVEL` for DIMMER = `numericArgument("LEVEL", 0, 0, 100)`
+
+4. **Verification Process - DO NOT SKIP**
+   - Read `doc/Resources.org` for the SRT specification
+   - Check reference drivers: `doc/03-lutron-radiora.lua`, `doc/ikatu-Honeywell-Vista128BPT.lua`
+   - Compare mandatory fields marked with `(M)`
+   - Copy proven patterns exactly
+   - Use `@agent-error-detective` to validate against spec
+
+5. **The Golden Rule**
+   - **If you can't find it in Resources.org + reference drivers, it doesn't exist. Period.**
+   - Don't assume commands based on "logic" - verify first
+   - Reference drivers override documentation if there's a conflict
+
+6. **Resource Type Mapping**
+   ```lua
+   resource_types= {
+     ["Light"]= {  -- Key name used in discovery
+       standardResourceType= "DIMMER",  -- Maps to BLI standard type
+       address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
+       commands= {
+         SET= { code= "SET", arguments= {...} }  -- Must have 'code' field
+       },
+       events= {},  -- Empty if no custom events (STATE_UPDATE is implicit)
+       states= { numericArgument("LEVEL", 0, 0, 100) }
+     }
+   }
+   ```
+
+7. **Common Patterns from Reference Drivers**
+   - Empty events: `events= {}` (STATE_UPDATE is implicit)
+   - Custom sync: `["_SYNC"] = {}` (always with underscore)
+   - No commands: `commands= {}` for read-only resources like ALARM_SENSOR
 
 ## Build and Development
 

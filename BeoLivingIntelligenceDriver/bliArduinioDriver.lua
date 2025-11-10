@@ -5,7 +5,7 @@ driver_load_system_help = "Loads all available buttons, outputs, servos, and LED
 
 driver_channels= {
   rs232( "RS232", "rs232", "RS232 channel", "Direct connection through RS232",{
-      enumArgument("baudRate", {  9600, 38400, 115200}, 9600, {hidden = "true", transient= "true"}),
+      enumArgument("baudRate", {  9600, 38400, 115200}, 9600),
       enumArgument("fcMode", {"None"}, "None", {hidden = "true", transient= "true"}),
     }
     ),
@@ -19,15 +19,38 @@ resource_types= {
     address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
     events= { PRESS= {}, HOLD={}, RELEASE= {} },
     commands = { PRESS= {}, HOLD={}, RELEASE= {} },
+    states= { enumArgument("STATE", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, 0) }
+  },
+  ["GPIO"]= {
+    standardResourceType= "GPIO",
+    address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
+    commands= {
+      SET= {
+        context_help= "Set GPIO value.",
+        arguments= { boolArgument("VALUE", false) }},
+      TOGGLE= {
+        context_help= "Toggle current GPIO value." },
+      ["_SYNC"] = {}
+    },
+    events= {},
+    states= { enumArgument("STATE", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, 0) }
+  },
+  ["ALARM_SENSOR"]= {
+    standardResourceType= "ALARM_SENSOR",
+    address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
+    commands= {},
+    events= {},
+    states= { enumArgument("STATE", {0, 1}, 0) }
   },
   ["Light"]= {
     standardResourceType= "DIMMER",
     address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
     commands= {
       SET= {
-        context_help= "Set the dimmer level.",
+        code= "SET",
+        context_help= "Set the light level (non-dimmable: 0=OFF, >0=ON).",
         arguments= { numericArgument("LEVEL", 0, 0, 100,
-        { context_help= "The level of the dimmer (percentage)" } )          }},
+        { context_help= "The level of the light (percentage)" } )          }},
       ["_SYNC"] = {}
     },
     states= {  numericArgument("LEVEL", 0, 0, 100) }
@@ -37,6 +60,7 @@ resource_types= {
     address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
     commands= {
       SET= {
+        code= "SET",
         context_help= "Set the LED brightness.",
         arguments= { numericArgument("LEVEL", 0, 0, 100,
         { context_help= "The brightness level (percentage, 0=off, 100=full)" } )          }},
@@ -49,177 +73,398 @@ resource_types= {
     address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
     commands= {
       SET= {
+        code= "SET",
         context_help= "Set the shade position.",
         arguments= { numericArgument("LEVEL", 0, 0, 100,
         { context_help= "The position of the shade (percentage, 0=closed, 100=open)" } )          }},
+      RAISE= {
+        code= "RAISE",
+        context_help= "Fully open the shade (100%)." },
+      LOWER= {
+        code= "LOWER",
+        context_help= "Fully close the shade (0%)." },
+      STOP= {
+        code= "STOP",
+        context_help= "Stop shade movement at current position." },
       ["_SYNC"] = {}
     },
     states= {  numericArgument("LEVEL", 0, 0, 100) }
   }
 }
 
-local function isAButtonEvent(command,address)
-  return (command == "!" and readResource("BUTTON", address))
+-- Discovery mode flag
+local discoveryMode = false
+
+-- Message format constants
+local MSG_MIN_LENGTH = 6
+local CMD_POS = 1
+local ADDRESS_START = 3
+local ADDRESS_END = 5
+local STATE_START = 7
+local DEVICE_TYPE_START = 7
+
+-- Command types
+local CMD_EVENT = "!"
+local CMD_STATE = "S"
+local CMD_RESOURCE = "R"
+
+-- Button event codes
+local BTN_PRESS = "0"
+local BTN_RELEASE = "1"
+local BTN_HOLD = "4"
+
+local function isStateOrEventCommand(command)
+  return command == CMD_EVENT or command == CMD_STATE
 end
 
-local function isOutputState(command,address)
-  return (command == "!" or command == "S") and readResource("Light", address)
+local function isButtonEvent(command, address)
+  return (command == CMD_EVENT and readResource("BUTTON", address))
 end
 
-local function isServoState(command,address)
-  return (command == "!" or command == "S") and readResource("shade", address)
+local function isGpioState(command, address)
+  return isStateOrEventCommand(command) and readResource("GPIO", address)
 end
 
-local function isLedDimmerState(command,address)
-  return (command == "!" or command == "S") and readResource("LedDimmer", address)
+local function isAlarmSensorState(command, address)
+  return isStateOrEventCommand(command) and readResource("ALARM_SENSOR", address)
+end
+
+local function isOutputState(command, address)
+  return isStateOrEventCommand(command) and readResource("Light", address)
+end
+
+local function isServoState(command, address)
+  return isStateOrEventCommand(command) and readResource("shade", address)
+end
+
+local function isLedDimmerState(command, address)
+  return isStateOrEventCommand(command) and readResource("LedDimmer", address)
 end 
 
 
+-- Helper function to send query all command
+local function sendSyncCommand()
+  channel.write('?:ALL\r\n')
+end
+
+-- Helper function to send device command
+local function sendDeviceCommand(address, value)
+  channel.write('D:'..address..':'..value..'\r\n')
+end
+
+-- Execute GPIO commands
+local function executeGpioCommand(command, resource, commandArgs)
+  if command == "SET" then
+    if commandArgs and commandArgs.VALUE ~= nil then
+      local value = commandArgs.VALUE
+      -- GPIO: VALUE true=ON(Arduino 0), false=OFF(Arduino 1)
+      -- Arduino Output uses inverted logic: 0=ON, 1=OFF
+      local arduinoValue = value and '0' or '1'
+      sendDeviceCommand(resource.address, arduinoValue)
+      Trace('GPIO SET: VALUE='..tostring(value)..' -> D:'..resource.address..':'..arduinoValue, false)
+    end
+  elseif command == "TOGGLE" then
+    -- Toggle based on current state
+    local currentState = resource.states['STATE']
+    -- STATE: 0=OFF, 1=ON; send opposite Arduino value (inverted)
+    local arduinoValue = (currentState == 0) and '0' or '1'
+    sendDeviceCommand(resource.address, arduinoValue)
+    Trace('GPIO TOGGLE: STATE='..currentState..' -> D:'..resource.address..':'..arduinoValue, false)
+  elseif command == '_SYNC' then
+    sendSyncCommand()
+  end
+end
+
+-- Execute Light (Output) commands
+local function executeLightCommand(command, resource, commandArgs)
+  if command == "SET" then
+    local level = commandArgs['LEVEL']
+    local currentLevel = resource.states['LEVEL']
+    -- Output uses inverted logic: 0=ON (BLI 100), 1=OFF (BLI 0)
+    if level < (currentLevel - 5) or level == 0 then
+      sendDeviceCommand(resource.address, '1')
+    else
+      sendDeviceCommand(resource.address, '0')
+    end
+  elseif command == '_SYNC' then
+    sendSyncCommand()
+  end
+end
+
+-- Execute LED Dimmer commands
+local function executeLedDimmerCommand(command, resource, commandArgs)
+  if command == "SET" then
+    local level = commandArgs['LEVEL']
+    sendDeviceCommand(resource.address, level)
+    Trace('LedDimmer command: D:'..resource.address..':'..level, false)
+  elseif command == '_SYNC' then
+    sendSyncCommand()
+  end
+end
+
+-- Execute Shade (Servo) commands
+local function executeShadeCommand(command, resource, commandArgs)
+  if command == "SET" then
+    local level = commandArgs['LEVEL']
+    local percentageStr = string.format("P%03d", level)
+    sendDeviceCommand(resource.address, percentageStr)
+    Trace('Servo SET: D:'..resource.address..':'..percentageStr, false)
+  elseif command == "RAISE" then
+    sendDeviceCommand(resource.address, 'P100')
+    Trace('Servo RAISE: D:'..resource.address..':P100', false)
+  elseif command == "LOWER" then
+    sendDeviceCommand(resource.address, 'P000')
+    Trace('Servo LOWER: D:'..resource.address..':P000', false)
+  elseif command == "STOP" then
+    channel.write('?:'..resource.address..'\r\n')
+    Trace('Servo STOP (query): ?:'..resource.address, false)
+  elseif command == '_SYNC' then
+    sendSyncCommand()
+  end
+end
+
+-- Main command execution dispatcher
 function executeCommand(command, resource, commandArgs)
-  Trace('call to executeCommand',true)
-  if resource.typeId == 'Light' then
-    if command == "SET" then
-      local level = commandArgs['LEVEL']
-      local currentLevel = resource.states['LEVEL']
-      if level < (currentLevel - 5) or level == 0 then
-        channel.write('D:'..resource.address..':1\r\n')
-      else
-        channel.write('D:'..resource.address..':0\r\n')
-      end
-    elseif command == '_SYNC' then
-      channel.write('?:ALL\r\n')
-    end
+  Trace('executeCommand: '..command..' for '..resource.typeId, true)
 
+  if resource.typeId == 'GPIO' then
+    executeGpioCommand(command, resource, commandArgs)
+  elseif resource.typeId == 'Light' then
+    executeLightCommand(command, resource, commandArgs)
   elseif resource.typeId == 'LedDimmer' then
-    if command == "SET" then
-      local level = commandArgs['LEVEL']
-      -- Send brightness directly to Arduino (0-100)
-      channel.write('D:'..resource.address..':'..level..'\r\n')
-      Trace('LedDimmer command: D:'..resource.address..':'..level, false)
-    elseif command == '_SYNC' then
-      channel.write('?:ALL\r\n')
-    end
-
+    executeLedDimmerCommand(command, resource, commandArgs)
   elseif resource.typeId == 'shade' then
-    if command == "SET" then
-      local level = commandArgs['LEVEL']
-      -- Send percentage directly to Arduino (format: P050 for 50%)
-      local percentageStr = string.format("P%03d", level)
-      channel.write('D:'..resource.address..':'..percentageStr..'\r\n')
-      Trace('Servo command: D:'..resource.address..':'..percentageStr, false)
-    elseif command == '_SYNC' then
-      channel.write('?:ALL\r\n')
-    end
-
+    executeShadeCommand(command, resource, commandArgs)
   elseif resource.typeId == 'BUTTON' then
-    fireEvent( command, "BUTTON", resource.address )
+    fireEvent(command, "BUTTON", resource.address)
+  elseif resource.typeId == 'ALARM_SENSOR' then
+    -- ALARM_SENSOR is read-only, no commands to execute
+    Trace('ALARM_SENSOR is read-only', false)
   end
 end
 
 
 
-local function processMessage(msg)
-  if (#msg > 6) then
-    Trace("Processing message: " .. msg, true)
-    local command= msg:sub(1,1)
-    if command == "!" or command == "S" then
-      local address= msg:sub(3,5)
-      --        Trace("Processing command: " .. command .." for address: " .. address, true)
+-- Parse message into components
+local function parseMessage(msg)
+  return {
+    command = msg:sub(CMD_POS, CMD_POS),
+    address = msg:sub(ADDRESS_START, ADDRESS_END),
+    payload = msg:sub(STATE_START)
+  }
+end
 
-      if isOutputState(command, address) then
-        local state = msg:sub(7,7)
-        --           Trace("Processing command: " .. command .." for address: " .. address  .. " state: " .. state, true)
-
-        if state == "0" then
-          setResourceState("Light",address, {LEVEL=100})
-        else
-          setResourceState("Light",address, {LEVEL=0})
-        end
-
-      elseif isLedDimmerState(command, address) then
-        -- LedDimmer state format is just the brightness percentage (0-100)
-        local brightnessStr = msg:sub(7)  -- Get everything after "S:NNN:" or "!:NNN:"
-        local brightness = tonumber(brightnessStr)
-
-        if brightness then
-          setResourceState("LedDimmer", address, {LEVEL=brightness})
-          Trace("LedDimmer state: " .. address .. " brightness=" .. brightness, false)
-        else
-          Error("Invalid LED dimmer brightness in message: " .. msg)
-        end
-
-      elseif isServoState(command, address) then
-        -- Servo state format is "angle:percentage" (e.g., "090:050" for 90° = 50%)
-        local stateStr = msg:sub(7)  -- Get everything after "S:NNN:" or "!:NNN:"
-        local colonPos = stateStr:find(":")
-
-        if colonPos then
-          -- Extract percentage (after colon)
-          local percentageStr = stateStr:sub(colonPos + 1, colonPos + 3)
-          local percentage = tonumber(percentageStr)
-
-          if percentage then
-            setResourceState("shade", address, {LEVEL=percentage})
-            Trace("Servo state: " .. address .. " percentage=" .. percentage, false)
-          else
-            Error("Invalid servo percentage in message: " .. msg)
-          end
-        else
-          Error("Invalid servo state format in message: " .. msg)
-        end
-
-      elseif isAButtonEvent(command, address) then
-        local state = msg:sub(7,7)
-        --           Trace("Processing message for button: " .. address .. " state: " .. state, true)
-
-        if (state == "0") then
-          fireEvent( "PRESS", "BUTTON", address )
-        elseif state == "1" then
-          fireEvent( "RELEASE", "BUTTON", address )
-        elseif state == "4" then
-          fireEvent( "HOLD", "BUTTON", address )
-        end
-
-      else
-        --    setResourceState("Light",address, {LEVEL=100})
-        local state = msg:sub(7,7)
-        if (state == "0") then
-          fireEvent( "PRESS", "BUTTON", address )
-        end
-        Error("Ignoring unknow telegram:" .. msg)
-      end
-    end
+-- Get all possible BLI resource types for an Arduino device type
+local function getPossibleResourceTypes(deviceType)
+  if deviceType == "Button" then
+    return {"BUTTON", "GPIO", "ALARM_SENSOR"}
+  elseif deviceType == "Output" then
+    return {"Light", "GPIO"}
+  elseif deviceType == "Servo" then
+    return {"shade"}
+  elseif deviceType == "LedDimmer" then
+    return {"LedDimmer"}
   else
-    Error("Ignoring telegram because it is to short:" .. msg)
+    return {"BUTTON"}  -- Default fallback
   end
 end
 
-function process()
-  Trace("process starting" )
+-- Handle resource discovery message (R:address:type)
+local function handleDiscoveryMessage(parsed)
+  -- Trim whitespace from device type
+  local deviceType = parsed.payload:match("^%s*(.-)%s*$")
+  local possibleTypes = getPossibleResourceTypes(deviceType)
 
-  if channel.status() then
-    driver.setConnecting()
+  Trace("Discovery: deviceType='" .. deviceType .. "' at " .. parsed.address .. " -> types: " .. table.concat(possibleTypes, ", "), false)
+
+  -- Add a discovered resource for each possible type
+  for _, resourceType in ipairs(possibleTypes) do
+    local discRes = {
+      ["address"] = parsed.address,
+      ["name"] = resourceType .. " " .. parsed.address,
+      ["type"] = resourceType,
+      ["description"] = "ArduinIO " .. deviceType .. " at pin " .. parsed.address .. " (as " .. resourceType .. ")",
+      ["areaName"] = "",
+      ["zoneName"] = ""
+    }
+
+    AddDiscoveredResource(discRes)
   end
-  if channel.status() then
-    sleep(2) -- wait for arduino to be ready
-    channel.write('?:ALL\r\n')
-    driver.setOnline()
+end
+
+-- Handle Output (Light) state update
+local function handleOutputState(address, state)
+  -- Inverted logic: Arduino "0" = ON (BLI 100), Arduino "1" = OFF (BLI 0)
+  local level = (state == "0") and 100 or 0
+  setResourceState("Light", address, {LEVEL=level})
+end
+
+-- Handle LED Dimmer state update
+local function handleLedDimmerState(address, brightnessStr, msg)
+  local brightness = tonumber(brightnessStr)
+  if brightness then
+    setResourceState("LedDimmer", address, {LEVEL=brightness})
+    Trace("LedDimmer: " .. address .. " = " .. brightness, false)
+  else
+    Error("Invalid LED dimmer brightness: " .. msg)
   end
+end
+
+-- Handle Servo (Shade) state update
+local function handleServoState(address, stateStr, msg)
+  local colonPos = stateStr:find(":")
+  if not colonPos then
+    Error("Invalid servo state format: " .. msg)
+    return
+  end
+
+  local percentageStr = stateStr:sub(colonPos + 1, colonPos + 3)
+  local percentage = tonumber(percentageStr)
+
+  if percentage then
+    setResourceState("shade", address, {LEVEL=percentage})
+    Trace("Servo: " .. address .. " = " .. percentage .. "%", false)
+  else
+    Error("Invalid servo percentage: " .. msg)
+  end
+end
+
+-- Handle GPIO state update
+local function handleGpioState(address, state)
+  -- GPIO state on Output hardware (inverted logic):
+  -- Arduino "0" = ON = BLI STATE 1
+  -- Arduino "1" = OFF = BLI STATE 0
+  local stateValue = (state == "0") and 1 or 0
+  setResourceState("GPIO", address, {STATE=stateValue})
+  Trace("GPIO: " .. address .. " = " .. stateValue, false)
+end
+
+-- Handle ALARM_SENSOR state update
+local function handleAlarmSensorState(address, state)
+  -- ALARM_SENSOR state: "0" = inactive, "1" = active/triggered
+  local stateValue = (state == "0") and 0 or 1
+  setResourceState("ALARM_SENSOR", address, {STATE=stateValue})
+  Trace("ALARM_SENSOR: " .. address .. " = " .. stateValue, false)
+end
+
+-- Handle Button event
+local function handleButtonEvent(address, eventCode)
+  if eventCode == BTN_PRESS then
+    fireEvent("PRESS", "BUTTON", address)
+  elseif eventCode == BTN_RELEASE then
+    fireEvent("RELEASE", "BUTTON", address)
+  elseif eventCode == BTN_HOLD then
+    fireEvent("HOLD", "BUTTON", address)
+  end
+end
+
+-- Process state and event messages (! or S commands)
+local function processStateOrEventMessage(parsed, msg)
+  local address = parsed.address
+  local command = parsed.command
+
+  if isGpioState(command, address) then
+    local state = parsed.payload:sub(1, 1)
+    handleGpioState(address, state)
+
+  elseif isAlarmSensorState(command, address) then
+    local state = parsed.payload:sub(1, 1)
+    handleAlarmSensorState(address, state)
+
+  elseif isOutputState(command, address) then
+    local state = parsed.payload:sub(1, 1)
+    handleOutputState(address, state)
+
+  elseif isLedDimmerState(command, address) then
+    handleLedDimmerState(address, parsed.payload, msg)
+
+  elseif isServoState(command, address) then
+    handleServoState(address, parsed.payload, msg)
+
+  elseif isButtonEvent(command, address) then
+    local eventCode = parsed.payload:sub(1, 1)
+    handleButtonEvent(address, eventCode)
+
+  else
+    -- Fallback: treat as button press if state is "0"
+    local state = parsed.payload:sub(1, 1)
+    if state == BTN_PRESS then
+      fireEvent("PRESS", "BUTTON", address)
+    end
+    Error("Unknown telegram: " .. msg)
+  end
+end
+
+-- Main message processing function
+local function processMessage(msg)
+  if #msg <= MSG_MIN_LENGTH then
+    Error("Message too short: " .. msg)
+    return
+  end
+
+  Trace("Processing: " .. msg, true)
+  local parsed = parseMessage(msg)
+
+  -- Handle discovery messages
+  if parsed.command == CMD_RESOURCE and discoveryMode then
+    handleDiscoveryMessage(parsed)
+    return
+  end
+
+  -- Handle state and event messages
+  if isStateOrEventCommand(parsed.command) then
+    processStateOrEventMessage(parsed, msg)
+  end
+end
+
+-- Initialize connection to Arduino
+local function initializeConnection()
+  if not channel.status() then
+    return false
+  end
+
+  driver.setConnecting()
+  sleep(2) -- Wait for Arduino to be ready
+  channel.write('?:ALL\r\n')
+  driver.setOnline()
+  return true
+end
+
+-- Read and process messages from channel
+local function processChannelMessages()
   while channel.status() do
     local msgError, msg = channel.readUntil("\r\n")
     if msgError == CONST.OK then
       processMessage(msg)
     end
   end
+end
+
+-- Handle connection failure
+local function handleConnectionFailure()
+  discoveryMode = false
   channel.retry("Connection failed, retrying in 10 seconds", 10)
   driver.setError()
   return CONST.HW_ERROR
 end
 
+-- Main process loop
+function process()
+  Trace("process starting")
+
+  if not initializeConnection() then
+    return handleConnectionFailure()
+  end
+
+  processChannelMessages()
+
+  return handleConnectionFailure()
+end
+
 -- Request Resources Function
 -- Called by BeoLiving Intelligence to discover all devices connected to the Arduino
--- Sends ?:LIST command and parses R:address:type responses
--- Returns: (bool success, int count) or (bool false, string error_message)
+-- Sends ?:LIST command and lets the process loop handle the R:address:type responses
+-- Returns: (bool success, string message)
 function requestResources()
   Trace("requestResources: Starting resource discovery", false)
 
@@ -228,72 +473,16 @@ function requestResources()
     return false, "Channel not connected. Please check your connection settings."
   end
 
+  -- Enable discovery mode so processMessage handles R: responses
+  discoveryMode = true
+
   -- Send LIST command to Arduino
   channel.write('?:LIST\r\n')
-  sleep(0.5) -- Give Arduino time to process
+  Trace("requestResources: Sent ?:LIST command", false)
 
-  local resourceCount = 0
-  local timeout = 0
-  local maxTimeout = 50 -- 5 seconds max (50 * 100ms)
-
-  -- Read all resource responses
-  while timeout < maxTimeout do
-    local msgError, msg = channel.readUntil("\r\n")
-
-    if msgError == CONST.OK then
-      Trace("requestResources: Received message: " .. msg, false)
-
-      -- Parse resource message format: R:address:type
-      if msg:sub(1,2) == "R:" then
-        local address = msg:sub(3,5)
-        local deviceType = msg:sub(7)
-
-        Trace("requestResources: Found device - Address: " .. address .. ", Type: " .. deviceType, false)
-
-        -- Map Arduino device type to BeoLiving resource type
-        local resourceType = "BUTTON" -- default
-        if deviceType == "Output" then
-          resourceType = "Light"
-        elseif deviceType == "Button" then
-          resourceType = "BUTTON"
-        elseif deviceType == "Servo" then
-          resourceType = "shade"
-        elseif deviceType == "LedDimmer" then
-          resourceType = "LedDimmer"
-        end
-
-        -- Create discovered resource entry
-        local discRes = {
-          ["address"] = address,
-          ["name"] = deviceType .. " " .. address,
-          ["type"] = resourceType,
-          ["description"] = "ArduinIO " .. deviceType .. " at pin " .. address,
-          ["areaName"] = "",
-          ["zoneName"] = ""
-        }
-
-        AddDiscoveredResource(discRes)
-        resourceCount = resourceCount + 1
-      elseif msg:sub(1,2) == "E:" then
-        -- Error message from Arduino
-        Error("requestResources: Arduino error: " .. msg:sub(3), false)
-        return false, "Arduino returned error: " .. msg:sub(3)
-      end
-
-      timeout = 0 -- Reset timeout on successful read
-    else
-      -- No more messages available
-      sleep(0.1)
-      timeout = timeout + 1
-    end
-  end
-
-  if resourceCount == 0 then
-    return false, "No resources discovered. Make sure your Arduino has devices configured."
-  end
-
-  Trace("requestResources: Successfully discovered " .. resourceCount .. " resources", false)
-  return true, resourceCount
+  -- Let the process loop handle the responses
+  -- Discovery mode will be disabled when process completes or on next call
+  return true, "Discovery command sent. Resources will be added as they are received."
 end
 
 
