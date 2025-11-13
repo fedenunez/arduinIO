@@ -43,6 +43,16 @@ resource_types= {
     events= {},
     states= { enumArgument("STATE", {0, 1}, 0) }
   },
+  ["ALARM_ZONE"]= {
+    standardResourceType= "ALARM_ZONE",
+    address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
+    commands= {},
+    events= {},
+    states= {
+      boolArgument("OPEN", false),
+      boolArgument("ALARM", false)
+    }
+  },
   ["Light"]= {
     standardResourceType= "DIMMER",
     address= stringArgumentRegEx("address", "001", "[0-9][0-9][0-9]"),
@@ -106,10 +116,13 @@ local CMD_EVENT = "!"
 local CMD_STATE = "S"
 local CMD_RESOURCE = "R"
 
--- Button event codes
-local BTN_PRESS = "0"
-local BTN_RELEASE = "1"
-local BTN_HOLD = "4"
+-- Button event codes (from AceButton library)
+-- AceButton::kEventPressed = 0
+-- AceButton::kEventReleased = 1
+-- AceButton::kEventLongPressed = 4
+local BTN_PRESS = "0"      -- Maps to AceButton::kEventPressed
+local BTN_RELEASE = "1"    -- Maps to AceButton::kEventReleased
+local BTN_HOLD = "4"       -- Maps to AceButton::kEventLongPressed
 
 local function isStateOrEventCommand(command)
   return command == CMD_EVENT or command == CMD_STATE
@@ -125,6 +138,10 @@ end
 
 local function isAlarmSensorState(command, address)
   return isStateOrEventCommand(command) and readResource("ALARM_SENSOR", address)
+end
+
+local function isAlarmZoneState(command, address)
+  return isStateOrEventCommand(command) and readResource("ALARM_ZONE", address)
 end
 
 local function isOutputState(command, address)
@@ -179,13 +196,26 @@ end
 local function executeLightCommand(command, resource, commandArgs)
   if command == "SET" then
     local level = commandArgs['LEVEL']
-    local currentLevel = resource.states['LEVEL']
-    -- Output uses inverted logic: 0=ON (BLI 100), 1=OFF (BLI 0)
-    if level < (currentLevel - 5) or level == 0 then
-      sendDeviceCommand(resource.address, '1')
+
+    -- Determine target state based on level threshold
+    -- Output uses inverted logic: Arduino "0"=ON (BLI 100), Arduino "1"=OFF (BLI 0)
+    -- Anything below 10 = OFF, anything 10 or above = ON
+    local arduinoValue
+    local targetLevel
+    if level < 10 then
+      arduinoValue = '1'  -- Turn OFF
+      targetLevel = 0
     else
-      sendDeviceCommand(resource.address, '0')
+      arduinoValue = '0'  -- Turn ON
+      targetLevel = 100
     end
+
+    -- Send command to Arduino
+    sendDeviceCommand(resource.address, arduinoValue)
+
+    -- Immediately update BLI state for fast response (optimistic update)
+    setResourceState("Light", resource.address, {LEVEL=targetLevel})
+    Trace('Light SET: LEVEL='..level..' -> D:'..resource.address..':'..arduinoValue..' (state='..targetLevel..')', false)
   end
 end
 
@@ -251,7 +281,7 @@ end
 -- Get all possible BLI resource types for an Arduino device type
 local function getPossibleResourceTypes(deviceType)
   if deviceType == "Button" then
-    return {"BUTTON", "GPIO", "ALARM_SENSOR"}
+    return {"BUTTON", "GPIO", "ALARM_SENSOR", "ALARM_ZONE"}
   elseif deviceType == "Output" then
     return {"Light", "GPIO"}
   elseif deviceType == "Servo" then
@@ -334,11 +364,39 @@ local function handleGpioState(address, state)
 end
 
 -- Handle ALARM_SENSOR state update
-local function handleAlarmSensorState(address, state)
-  -- ALARM_SENSOR state: "0" = inactive, "1" = active/triggered
-  local stateValue = (state == "0") and 0 or 1
+local function handleAlarmSensorState(address, eventCode)
+  -- ALARM_SENSOR receives button events and maps them to sensor state
+  -- STATE=0: non-active (normal, no detection)
+  -- STATE=1: active (detecting, triggered)
+  -- Event "1" (RELEASE) → STATE=0 (non-active)
+  -- Events "0" (PRESS), "4" (HOLD), "5" (REPEAT) → STATE=1 (active/detecting)
+  local stateValue
+  if eventCode == BTN_RELEASE then
+    stateValue = 0  -- Non-active (sensor normal, no detection)
+  else
+    stateValue = 1  -- Active (sensor detecting/triggered)
+  end
   setResourceState("ALARM_SENSOR", address, {STATE=stateValue})
-  Trace("ALARM_SENSOR: " .. address .. " = " .. stateValue, false)
+  Trace("ALARM_SENSOR: " .. address .. " event=" .. eventCode .. " -> STATE=" .. stateValue, false)
+end
+
+-- Handle ALARM_ZONE state update
+local function handleAlarmZoneState(address, eventCode)
+  -- ALARM_ZONE receives button events and maps them to zone states
+  -- OPEN: true when zone is open (not ready to arm), false when closed (ready)
+  -- ALARM: true when alarm triggered, false when normal
+  -- Event "1" (RELEASE) → OPEN=false, ALARM=false (zone closed, no alarm)
+  -- Events "0" (PRESS), "4" (HOLD), "5" (REPEAT) → OPEN=true, ALARM=true (zone open, alarm)
+  local openState, alarmState
+  if eventCode == BTN_RELEASE then
+    openState = false  -- Zone closed (ready to arm)
+    alarmState = false -- No alarm
+  else
+    openState = true   -- Zone open (not ready to arm)
+    alarmState = true  -- Alarm triggered
+  end
+  setResourceState("ALARM_ZONE", address, {OPEN=openState, ALARM=alarmState})
+  Trace("ALARM_ZONE: " .. address .. " event=" .. eventCode .. " -> OPEN=" .. tostring(openState) .. " ALARM=" .. tostring(alarmState), false)
 end
 
 -- Handle Button event
@@ -364,6 +422,10 @@ local function processStateOrEventMessage(parsed, msg)
   elseif isAlarmSensorState(command, address) then
     local state = parsed.payload:sub(1, 1)
     handleAlarmSensorState(address, state)
+
+  elseif isAlarmZoneState(command, address) then
+    local state = parsed.payload:sub(1, 1)
+    handleAlarmZoneState(address, state)
 
   elseif isOutputState(command, address) then
     local state = parsed.payload:sub(1, 1)

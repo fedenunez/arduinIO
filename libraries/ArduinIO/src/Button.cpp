@@ -68,15 +68,40 @@ void Button::check() {
 }
 
 void Button::handleEvent(AceButton *b, uint8_t eventType, uint8_t buttonState) {
-  char state[10];
   SystemHandler* sh = SystemHandler::getInstance();
-  itoa(eventType, state, 10);
 
   // Get the Button instance from the registry using the pin number
   Button* button = getButtonByPin(b->getId());
-  if (button) {
-    sh->reportEvent(button, (char*)state);
+  if (!button) {
+    return;
   }
+
+  // Map AceButton event types to event codes
+  // AceButton constants: kEventPressed=0, kEventReleased=1, kEventClicked=2,
+  //                      kEventDoubleClicked=3, kEventLongPressed=4, kEventRepeatPressed=5,
+  //                      kEventLongReleased=6, kEventHeartBeat=7
+  // We use a static buffer for the default case to ensure the pointer remains valid
+  static char eventCodeBuffer[10];
+  const char* eventCode;
+
+  switch (eventType) {
+    case AceButton::kEventPressed:
+      eventCode = "0";
+      break;
+    case AceButton::kEventReleased:
+      eventCode = "1";
+      break;
+    case AceButton::kEventLongPressed:  // HOLD
+      eventCode = "4";
+      break;
+    default:
+      // Convert other event types to string (click, double-click, repeat, etc.)
+      itoa(eventType, eventCodeBuffer, 10);
+      eventCode = eventCodeBuffer;
+      break;
+  }
+
+  sh->reportEvent(button, (char*)eventCode);
 }
 
 String Button::getType() {
